@@ -2,8 +2,10 @@
 
 Install Pillow and NumPy only into the ignored tools/.venv environment.
 Find named sources under tools/source/objects/, falling back to tools/source/.
+PNG/JPEG originals beside deployed objects are a final fallback.
 No originals are modified; every output is grayscale RGBA without metadata.
 """
+import argparse
 import json
 from pathlib import Path
 
@@ -11,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ("laptop", "coffee", "camera", "stamp", "saturn", "moon")
+NAMES = ("laptop", "coffee", "camera", "stamp", "saturn", "moon", "pen", "mail")
 FORMATS = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".avif", ".bmp"}
 
 
@@ -23,6 +25,12 @@ def find_source(name):
             raise ValueError(f"More than one {name} source; keep one named file.")
         if matches:
             return matches[0]
+    # Some supplied originals arrive beside the deployed cutouts. Never use a
+    # processed WebP as its own input, and never move or overwrite an original.
+    for suffix in (".png", ".jpg", ".jpeg"):
+        path = ROOT / f"assets/images/objects/{name}{suffix}"
+        if path.is_file():
+            return path
     return None
 
 
@@ -99,16 +107,34 @@ def process(name, path):
             "background_removed": removed}
 
 
-def main():
-    results = {}
-    for name in NAMES:
+def make_stamp_ink():
+    """Derive textured ink alpha from the existing stamp, preserving the original."""
+    with Image.open(ROOT / "assets/images/objects/stamp.webp") as source:
+        image = source.convert("RGBA")
+    darkness = 1 - np.asarray(ImageOps.grayscale(image), dtype=float) / 255
+    alpha = Image.fromarray(np.rint(darkness * np.asarray(image.getchannel("A"))).astype(np.uint8))
+    ink = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    ink.putalpha(alpha)
+    ink.save(ROOT / "assets/images/objects/stamp-ink.webp", "WEBP", lossless=True, exact=True, method=6)
+
+
+def main(names=NAMES):
+    geometry = ROOT / "tools/object-geometry.json"
+    results = json.loads(geometry.read_text(encoding="utf-8")) if geometry.exists() else {}
+    for name in names:
         path = find_source(name)
         if path is None:
             print(f"Missing {name}: no image invented.")
             continue
         results[name] = process(name, path)
-    (ROOT / "tools/object-geometry.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    geometry.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--names", nargs="*", choices=NAMES, default=NAMES)
+    parser.add_argument("--stamp-ink", action="store_true")
+    args = parser.parse_args()
+    main(args.names)
+    if args.stamp_ink:
+        make_stamp_ink()

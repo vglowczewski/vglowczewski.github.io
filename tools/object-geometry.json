@@ -52,5 +52,23 @@
       50.6048
     ],
     "background_removed": null
+  },
+  "mail": {
+    "width": 864,
+    "height": 575,
+    "center_percent": [
+      50.0,
+      50.1739
+    ],
+    "background_removed": "white"
+  },
+  "pen": {
+    "width": 679,
+    "height": 728,
+    "center_percent": [
+      50.2209,
+      50.0
+    ],
+    "background_removed": "white"
   }
 }

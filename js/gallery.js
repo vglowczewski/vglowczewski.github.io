@@ -1,7 +1,11 @@
+import { initLightbox } from "./lightbox.js";
+
 const root = new URL("../", import.meta.url);
 const grid = document.querySelector("[data-gallery-grid]");
 const filters = document.querySelector("[data-gallery-filters]");
 const status = document.querySelector("[data-gallery-status]");
+
+initLightbox(grid);
 
 function galleryCard(photo) {
   const figure = document.createElement("figure");

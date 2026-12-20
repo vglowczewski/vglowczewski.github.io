@@ -2,7 +2,7 @@
 
 Personal website and portfolio. Live at https://vglowczewski.github.io
 
-Plain HTML, CSS, and vanilla JS. No frameworks, just a small Python generator for project pages, the static gallery, and the Experience receipt total.
+Plain HTML, CSS, and vanilla JS. No frameworks, just a small Python generator for project pages, the static gallery, the home travel strip and quote fallback, and the Experience receipt total.
 
 ## Layout
 
@@ -12,6 +12,7 @@ projects.html, gallery.html,
 contact.html          Pages
 data/projects.json    Project content
 data/gallery.json     Gallery photos, locations, focal points
+data/quotes.json      Four Literature quotes, chosen randomly on load
 css/, js/             Styles and scripts
 assets/               Images and textures
 tools/                Generators, checks, image scripts
@@ -35,11 +36,13 @@ python tools/generate.py
 python tools/check.py
 ```
 
-`check.py` validates content and navigation, image metadata, and the generated pages. It also fails on emoji or other pictographic characters and on any color outside the site palette (including inside SVGs).
+`check.py` validates content and navigation, image metadata, generated content, theme contrast, and interaction safeguards. It also fails on emoji-presentation characters, variation selectors, text UI icons (including escaped forms), and colors outside the site palette (including SVGs). Normal copy punctuation and copyright text remain valid.
 
 Contact links are defined in the `CONTACT` object in `js/site.js`. The HTML fallback links need to be updated to match.
 
 Experience items live in `experience.html`. Keep `data-receipt-item` on each role or education item, then regenerate to update TOTAL. The generated total works without JavaScript.
+
+Edit `data/quotes.json` to change the four Literature quotes. Regenerate to update the no-JavaScript fallback, which is always the first quote. The travel strip is generated from gallery entries in the `travel` category.
 
 ## Gallery
 
@@ -56,9 +59,19 @@ To make the gallery black and white, change `--gallery-grayscale` from `0` to `1
 
 The camera entrance appears once per tab session, tracked by the `gallery-intro-seen` session-storage key. Photos develop into color as they enter the viewport. Reduced-motion, blocked storage, and script failures show the normal gallery directly. To preview the entrance again, remove only that key in browser developer tools, or start a new tab session.
 
+Click a photo to open its enlarged lightbox. Use the SVG controls, arrow keys, or a horizontal swipe to navigate. Escape or clicking outside closes it and restores focus. Without JavaScript, the photo links still open their image files.
+
 ## Image tools
 
 `process_objects.py` (hero cutouts) and `make_gallery.py` need Pillow and NumPy. Install them in a virtual environment at `tools/.venv/` (git-ignored). The site itself and `generate.py` don't depend on either.
+
+Object originals are found in `tools/source/objects/` first, then in `assets/images/objects/` as PNG/JPEG fallbacks. Originals are never overwritten. Process selected objects, preserving the other geometry records, with:
+
+```powershell
+tools\.venv\Scripts\python.exe tools/process_objects.py --names mail pen --stamp-ink
+```
+
+The optional stamp mask preserves the processed stamp's texture and transparency so CSS can tint it with the theme accent.
 
 ## Social preview
 
@@ -66,9 +79,10 @@ The camera entrance appears once per tab session, tracked by the `gallery-intro-
 
 ## Notes
 
-- Font: Inter with upright semibold headings; only the Experience receipt uses a system monospace font.
-- The desktop hero cutouts can be dragged, or moved with arrow keys while focused (Shift for larger steps, Home/Escape to reset). They are hidden below 1000px. Settling transitions respect `prefers-reduced-motion`.
-- The page and footer share `#FAF9F6`; pure white is reserved for the gallery entrance, shutter flash, and developing photo backgrounds.
+- Typography: Georgia headings, Inter body and labels, and Courier Prime only inside the Experience receipt.
+- The hero is visible on mobile and desktop. Labeled objects link to Projects, Gallery, Experience, and Contact; coffee is decorative. Dragging suppresses navigation, while a normal click follows the link. Focused links support arrow keys, Shift for larger steps, and Home/Escape to reset.
+- The default light theme uses `#F7F5F0` and `#0B0B0B`. The moon in the always-dark home orbit band toggles the dark theme and stores it under `portfolio-theme`. Blocked storage still allows the toggle to work for the current page.
+- The travel film loops slowly, pauses on hover/focus, supports mouse dragging and native touch scrolling, and links to the gallery. Reduced motion makes it a static horizontal strip. Cutout tossing, steam, scroll reveals, stars, receipt printing, gallery development, and the moon orbit also respect reduced motion.
 - `tools/design-review.html` is a local-only type and artwork sheet (git-ignored). View it at `/tools/design-review.html` on the preview server.
 
 ## License

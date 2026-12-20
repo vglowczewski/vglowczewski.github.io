@@ -73,7 +73,7 @@ def render(base):
         # Use a system sans-serif fallback in SVG image mode, without font requests.
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">\n'
-            '  <rect width="64" height="64" rx="12" fill="#FAF9F6"/>\n'
+            '  <rect width="64" height="64" rx="12" fill="#F7F5F0"/>\n'
             '  <text x="10" y="43" fill="#0B0B0B" font-family="Inter, Arial, Helvetica, sans-serif" '
             'font-weight="600" font-size="40" letter-spacing="-3">vg</text>\n</svg>\n'
         )

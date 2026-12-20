@@ -144,6 +144,47 @@ def site_meta(site_url, path, include_preview=True):
     return "\n  ".join(metadata)
 
 
+def load_quotes():
+    quotes = json.loads((ROOT / "data/quotes.json").read_text(encoding="utf-8"))
+    if not isinstance(quotes, list) or len(quotes) != 4:
+        raise ValueError("quotes.json must contain exactly four quotes.")
+    if any(not isinstance(quote, dict) or set(quote) != {"text", "author", "work"}
+           or any(not isinstance(value, str) or not value.strip() for value in quote.values())
+           for quote in quotes):
+        raise ValueError("Each quote needs text, author, and work.")
+    return quotes
+
+
+def update_home_content(gallery, quotes):
+    path = ROOT / "index.html"
+    content = path.read_text(encoding="utf-8")
+    travel = [photo for photo in gallery if photo["category"] == "travel"]
+    frames = []
+    for number, photo in enumerate(travel, start=1):
+        frames.append(
+            f'<a class="film-frame" href="gallery.html" aria-label="View {escape(photo["location"])} in the gallery">'
+            f'<figure><img src="assets/images/gallery/{escape(photo["file"])}" alt="{escape(photo["alt"])}" '
+            f'width="{photo["width"]}" height="{photo["height"]}" loading="lazy" decoding="async" draggable="false">'
+            f'<figcaption><span class="film-number">{number:02d}A</span><span>{escape(photo["location"])}</span>'
+            '</figcaption></figure></a>'
+        )
+    quote = quotes[0]
+    fallback = (
+        '<blockquote class="literature-quote" data-literature-quote>'
+        f'<p data-quote-text>{escape(quote["text"])}</p><cite>'
+        f'<span data-quote-author>{escape(quote["author"])}</span>, '
+        f'<span data-quote-work>{escape(quote["work"])}</span></cite></blockquote>'
+    )
+    for marker, markup in (("FILM_INDEX", "\n          ".join(frames)), ("QUOTE_FALLBACK", fallback)):
+        content, count = re.subn(
+            rf"<!-- {marker}_START -->.*?<!-- {marker}_END -->",
+            lambda _: f"<!-- {marker}_START -->{markup}<!-- {marker}_END -->",
+            content, flags=re.S,
+        )
+        if count != 1:
+            raise ValueError(f"index.html must contain one {marker} marker.")
+    path.write_text(content, encoding="utf-8", newline="\n")
+
 def update_receipt_total():
     class ItemCounter(HTMLParser):
         count = 0
@@ -171,6 +212,8 @@ def update_receipt_total():
 def generate(site_url=None):
     projects = load_projects()
     gallery = load_gallery()
+    quotes = load_quotes()
+    update_home_content(gallery, quotes)
     update_receipt_total()
     # Preserve the deployment URL on subsequent plain runs.
     if not site_url and (ROOT / "sitemap.xml").exists():
@@ -186,7 +229,7 @@ def generate(site_url=None):
         links = []
         for link in project["links"]:
             if link["url"]:
-                links.append(f'<li><a class="text-link" href="{escape(link["url"])}">{escape(link["label"])} <span aria-hidden="true">↗</span></a></li>')
+                links.append(f'<li><a class="text-link" href="{escape(link["url"])}">{escape(link["label"])} <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></a></li>')
             else:
                 links.append(f'<li class="note">{escape(link.get("todo", "TODO: Add " + link["label"] + " URL."))}</li>')
         values.update(

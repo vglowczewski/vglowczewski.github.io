@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+
 const root = new URL("../", import.meta.url);
 const grid = document.querySelector("[data-project-grid]");
 const status = document.querySelector("[data-project-status]");
@@ -30,7 +32,7 @@ function projectCard(project, index) {
     placeholder.setAttribute("aria-hidden", "true");
     thumb.append(placeholder);
   }
-  const frame = node("span", "frame-number", `► ${String(index + 1).padStart(2, "0")}A`);
+  const frame = node("span", "frame-number", `${String(index + 1).padStart(2, "0")}A`);
   frame.setAttribute("aria-hidden", "true");
   thumb.append(frame);
   const info = node("div", "project-info");
@@ -39,9 +41,7 @@ function projectCard(project, index) {
   const heading = node("h3");
   const link = node("a", "", project.title);
   link.href = new URL(`projects/${encodeURIComponent(project.slug)}.html`, root);
-  const arrow = node("span", "arrow", "↗");
-  arrow.setAttribute("aria-hidden", "true");
-  link.append(arrow);
+  link.append(icon());
   heading.append(link);
   const tags = node("div", "tags");
   project.tags.forEach((tag) => tags.append(node("span", "tag", tag)));
