@@ -21,7 +21,7 @@ function galleryCard(photo) {
   link.append(img);
   const caption = document.createElement("figcaption");
   caption.className = "gallery-caption";
-  caption.textContent = photo.caption;
+  caption.textContent = photo.location;
   figure.append(link, caption);
   return figure;
 }
@@ -61,14 +61,17 @@ async function loadGallery() {
       });
       filters.querySelectorAll("button").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
       status.textContent = category === "all" ? `Showing all ${count} photos` : `Showing ${count} ${category} photo${count === 1 ? "" : "s"}`;
+      window.galleryExperience?.refresh();
     });
   } catch {
+    window.galleryExperience?.failOpen();
     // Keep the generated all-photo grid, including on a network failure.
     status.hidden = false;
     status.textContent = "Filters are unavailable. All photos are shown below.";
     filters.hidden = true;
   } finally {
     grid.setAttribute("aria-busy", "false");
+    window.galleryExperience?.refresh();
   }
 }
 

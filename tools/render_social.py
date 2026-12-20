@@ -27,21 +27,22 @@ def render(base):
           if(location.pathname.endsWith('render-frame.html')&&document.querySelector('iframe')?.contentDocument?.readyState==='complete')return resolve(true);
           if(Date.now()>end)return resolve(false);setTimeout(tick,30)}tick()})""")
         fonts = evaluate("""(async()=>{
-          await Promise.all([document.fonts.load('italic 96px "Instrument Serif"'),document.fonts.load('500 13px Inter')]);
+          await Promise.all([document.fonts.load('600 80px Inter'),document.fonts.load('500 13px Inter')]);
           const img=document.querySelector('main img');if(!img.complete)await new Promise((r,j)=>{img.onload=r;img.onerror=j});
           return [...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family);
         })()""")
-        if not all(any(name in f for f in fonts) for name in ("Instrument Serif", "Inter")):
+        if not any("Inter" in font for font in fonts) or not evaluate("document.fonts.check('600 80px Inter')"):
             raise RuntimeError("Required site fonts did not load; social rendering stopped.")
         method = "HTML screenshot"
         try:
             result = browser.capture_frame(1200, 630)
             method = f'HTML screenshot, {result["tiles"]} native unscaled tiles in attached browser'
             content = base64.b64decode(result["data"])
-        except RuntimeError as error:
-            if "pane_hidden" not in str(error):
+        except (RuntimeError, TimeoutError) as error:
+            if isinstance(error, RuntimeError) and "pane_hidden" not in str(error):
                 raise
-            method = "Browser canvas fallback, not a screenshot (HTML capture unavailable: pane_hidden)"
+            reason = "pane_hidden" if isinstance(error, RuntimeError) else "screenshot timed out"
+            method = f"Browser canvas fallback, not a screenshot (HTML capture unavailable: {reason})"
             value = evaluate("""(()=>{
               const main=document.querySelector('main'),canvas=document.createElement('canvas');
               canvas.width=1200;canvas.height=630;
@@ -49,7 +50,7 @@ def render(base):
               ctx.fillStyle=getComputedStyle(main).backgroundColor;ctx.fillRect(0,0,1200,630);
               const img=main.querySelector('img'),c=getComputedStyle(img);
               const w=parseFloat(c.width),h=parseFloat(c.height),x=img.offsetLeft,y=img.offsetTop;
-              ctx.save();ctx.translate(x+w/2,y+h/2);ctx.transform(...[new DOMMatrix(c.transform).a,new DOMMatrix(c.transform).b,new DOMMatrix(c.transform).c,new DOMMatrix(c.transform).d,0,0]);
+              ctx.save();ctx.filter=c.filter;ctx.translate(x+w/2,y+h/2);ctx.transform(...[new DOMMatrix(c.transform).a,new DOMMatrix(c.transform).b,new DOMMatrix(c.transform).c,new DOMMatrix(c.transform).d,0,0]);
               ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();
               for(const e of main.querySelectorAll('.label,h1')){
                 const style=getComputedStyle(e),r=e.getBoundingClientRect();
@@ -69,24 +70,15 @@ def render(base):
         temporary = target.with_suffix(".tmp")
         temporary.write_bytes(content)
         temporary.replace(target)
-        # Embed just the two monogram glyphs so SVG image rendering needs no
-        # external font request (external fonts are blocked in SVG image mode).
-        font = evaluate("""(async()=>{
-          const css=await (await fetch('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&text=vg&display=swap')).text();
-          const url=css.match(/src:\\s*url\\(([^)]+)\\)/)[1].replace(/['"]/g,'');
-          const data=new Uint8Array(await (await fetch(url)).arrayBuffer());
-          let binary='';for(const byte of data)binary+=String.fromCharCode(byte);
-          return {base64:btoa(binary),format:css.match(/format\\(['"]([^'"]+)/)?.[1]||'woff2'};
-        })()""")
+        # Use a system sans-serif fallback in SVG image mode, without font requests.
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">\n'
-            '<defs><style>@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;'
-            f'src:url("data:font/{font["format"]};base64,{font["base64"]}") format("{font["format"]}")'
-            '}</style></defs>\n<rect width="64" height="64" rx="12" fill="#0B0B0B"/>\n'
-            '<text x="13" y="44" fill="#F2EEE6" font-family="Instrument Serif, serif" font-style="italic" font-size="43" letter-spacing="-3">vg</text>\n</svg>\n'
+            '  <rect width="64" height="64" rx="12" fill="#FAF9F6"/>\n'
+            '  <text x="10" y="43" fill="#0B0B0B" font-family="Inter, Arial, Helvetica, sans-serif" '
+            'font-weight="600" font-size="40" letter-spacing="-3">vg</text>\n</svg>\n'
         )
         (ROOT / "assets/favicon.svg").write_text(svg, encoding="utf-8")
-        report = {"method": method, "size": [1200, 630], "loaded_fonts": sorted(set(fonts)), "favicon": "Embedded Instrument Serif italic vg glyphs"}
+        report = {"method": method, "size": [1200, 630], "loaded_fonts": sorted(set(fonts)), "favicon": "Sans-serif vg monogram"}
         folder = ROOT / "tools/screenshots"
         folder.mkdir(exist_ok=True)
         (folder / "social-render-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

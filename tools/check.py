@@ -22,7 +22,7 @@ import generate
 from media import webp_info
 
 ROOT = Path(__file__).resolve().parents[1]
-PALETTE = {"#0B0B0B", "#121212", "#1A1A1A", "#2A2A2A", "#8C8C8C", "#BDB8AE", "#D8D1C5", "#F2EEE6", "#FFFFFF"}
+PALETTE = {"#FFFFFF", "#FAF9F6", "#EFECE5", "#D9D5CC", "#0B0B0B", "#5E5E5E"}
 SOURCE_TYPES = {".html", ".js", ".json", ".css", ".svg"}
 COLOR_ATTRIBUTES = {"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"}
 
@@ -91,7 +91,7 @@ def color_errors(value):
     value = re.sub(r"\b(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|device-cmyk)\(([^()]*)\)",
                    functional_color, value, flags=re.I)
     allowed = {
-        "white", "transparent", "currentcolor", "none", "inherit", "initial", "unset", "revert", "revert-layer",
+        "transparent", "currentcolor", "none", "inherit", "initial", "unset", "revert", "revert-layer",
         "solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset", "hidden",
         "auto", "center", "top", "right", "bottom", "left", "repeat", "no-repeat", "repeat-x", "repeat-y",
         "space", "round", "cover", "contain", "scroll", "fixed", "local", "padding-box", "border-box", "content-box", "text",
@@ -173,25 +173,59 @@ def plain_text(markup):
 
 
 class SiteChecks(unittest.TestCase):
-    def test_film_hero(self):
+    def test_draggable_hero(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         art = re.search(r'<div class="hero-art".*?(?=\s*<div class="hero-bottom")', home, re.S)[0]
         doc = Document(art)
         self.assertEqual(doc.errors, [])
-        self.assertEqual(doc.elements[0][1]["role"], "img")
+        self.assertEqual(doc.elements[0][1]["role"], "group")
         self.assertEqual([a["src"].split("/")[-1] for t, a in doc.elements if t == "img"],
-                         ["saturn.webp", "moon.webp", "coffee.webp", "laptop.webp"])
-        self.assertNotIn("<button", art)
+                         ["coffee.webp", "laptop.webp", "calculator.png", "pen.png"])
+        buttons = [a for t, a in doc.elements if t == "button"]
+        self.assertEqual(len(buttons), 4)
+        self.assertTrue(all("data-drag-cutout" in a and a.get("aria-describedby") == "hero-drag-help" for a in buttons))
+        self.assertNotIn("PRODUCT / AI / OPERATIONS", home)
+        self.assertNotRegex(art, r"saturn|moon|orbit")
         self.assertNotRegex(home, r"<(?:canvas|video|iframe)\b")
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertIn("offset-path: ellipse(50% 50% at 50% 50%)", css)
-        self.assertIn("transform: rotate(-13deg)", css)
+        self.assertIn(".hero-art { display: none;", css)
+        self.assertIn(".hero-art { display: block;", css.split("@media (min-width: 1000px)", 1)[1])
+        rotations = [int(n) for n in re.findall(r"--rotation: (-?\d+)deg", css)]
+        self.assertEqual(len(rotations), 4)
+        self.assertTrue(all(2 <= abs(n) <= 8 for n in rotations))
+        self.assertNotRegex(css, r"orbit|@keyframes|film-strip\.svg")
+        self.assertIn("transition: transform 180ms ease-out", css)
         reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
         self.assertIn("animation: none !important", reduced)
-        self.assertNotIn("display: none", reduced)
-        self.assertIn(".orbiting-moon { offset-distance: 18%; opacity: 1; }", reduced)
-        self.assertNotIn("setInterval", (ROOT / "js/site.js").read_text(encoding="utf-8"))
+        script = (ROOT / "js/hero.js").read_text(encoding="utf-8")
+        for behavior in ("pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture",
+                         "setPointerCapture", "releasePointerCapture", "keydown", "ArrowLeft", "ArrowRight", "Escape"):
+            self.assertIn(behavior, script)
+        self.assertNotIn("setInterval", script)
 
+    def test_gallery_progressive_entrance(self):
+        page = (ROOT / "gallery.html").read_text(encoding="utf-8")
+        doc = Document(page)
+        gate = next(a for t, a in doc.elements if "data-gallery-entry" in a)
+        self.assertIn("hidden", gate)
+        main = next(a for t, a in doc.elements if t == "main")
+        self.assertNotIn("hidden", main, "The static gallery must be visible without JS")
+        shutter = next(a for t, a in doc.elements if "data-gallery-shutter" in a)
+        self.assertEqual(shutter["type"], "button")
+        self.assertIn("Snap a pic!", page)
+        self.assertIn('src="assets/images/objects/camera.webp"', page)
+        script = (ROOT / "js/gallery-experience.js").read_text(encoding="utf-8")
+        for behavior in ("sessionStorage.getItem", "sessionStorage.setItem", "catch", "prefers-reduced-motion: reduce",
+                         "IntersectionObserver", "isIntersecting", "pageshow", "unhandledrejection", "failOpen",
+                         "focus"):
+            self.assertIn(behavior, script)
+        self.assertIn("}, 120)", script)
+        self.assertIn("window.setTimeout(failOpen, 2000)", script)
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        self.assertIn("transition: opacity 1.5s ease", css)
+        self.assertIn(".gallery-develop .gallery-photo { background: var(--paper); }", css)
+        self.assertIn(".gallery-develop .gallery-photo.is-developed img { opacity: 1; }", css)
+        self.assertIn("window.galleryExperience?.failOpen()", (ROOT / "js/gallery.js").read_text(encoding="utf-8"))
     def test_gallery_files_metadata_and_fallback(self):
         entries = generate.load_gallery()
         html_text = (ROOT / "gallery.html").read_text(encoding="utf-8")
@@ -203,6 +237,12 @@ class SiteChecks(unittest.TestCase):
         self.assertEqual([a["data-category"] for a in cards], [p["category"] for p in entries])
         images = [a for t, a in doc.elements if t == "img" and "/gallery/" in a.get("src", "")]
         self.assertEqual([a["alt"] for a in images], [p["alt"] for p in entries])
+        captions = re.findall(r'<figcaption class="gallery-caption">(.*?)</figcaption>', html_text)
+        self.assertEqual([plain_text(caption) for caption in captions], [p["location"] for p in entries])
+        self.assertTrue(all(not {"caption", "title", "description"}.intersection(p) for p in entries))
+        script = (ROOT / "js/gallery.js").read_text(encoding="utf-8")
+        self.assertIn("caption.textContent = photo.location;", script)
+        self.assertNotIn("photo.caption", script)
         for image, entry in zip(images, entries):
             self.assertEqual(image["loading"], "lazy")
             self.assertEqual((int(image["width"]), int(image["height"])), (entry["width"], entry["height"]))
@@ -228,7 +268,9 @@ class SiteChecks(unittest.TestCase):
             path = fixture / "data/gallery.json"
             try:
                 generate.ROOT = fixture
-                for field, value in (("alt", ""), ("file", "../escape.webp"), ("focus", "center; color: pink"), ("width", 1)):
+                for field, value in (("alt", ""), ("location", ""), ("caption", "Unwanted description"),
+                                     ("title", "Unwanted title"), ("description", "Unwanted description"),
+                                     ("file", "../escape.webp"), ("focus", "center; color: pink"), ("width", 1)):
                     bad = copy.deepcopy(entries)
                     bad[0][field] = value
                     path.write_text(json.dumps(bad), encoding="utf-8")
@@ -291,19 +333,32 @@ with tempfile.TemporaryDirectory(dir=root/'.checks') as temp:
     exif=Image.Exif();exif[274]=6;exif[315]='Synthetic private tag'
     exif[34853]={1:'N',2:(1.0,2.0,3.0)}
     first=source/'first-photo.png';photo.save(first,exif=exif)
-    entries,removed=make_gallery.build(fixture)
-    assert entries[0]['caption']=='First photo' and entries[0]['category']=='travel'
+    try:make_gallery.build(fixture)
+    except ValueError as error:assert '--location' in str(error)
+    else:raise AssertionError('New photos must have an explicit location')
+    entries,removed=make_gallery.build(fixture,location='Oxford')
+    assert entries[0]['location']=='Oxford' and entries[0]['category']=='travel'
+    assert not {'caption','title','description'}.intersection(entries[0])
+    assert entries[0]['alt']=='First photo'
     assert (entries[0]['width'],entries[0]['height'])==(800,1200)
     with Image.open(fixture/'assets/images/gallery'/entries[0]['file']) as thumb:
         r,g,b=thumb.getpixel((100,100));assert g>240 and r<15 and b<15
         assert not thumb.getexif() and 'exif' not in thumb.info
     data=fixture/'data/gallery.json'
-    entries[0].update(caption='Edited caption',alt='Edited alt',focus='left top',category='food',custom={'keep':True})
+    entries[0].update(location='Edited location',alt='Edited alt',focus='left top',category='food',custom={'keep':True})
     data.write_text(json.dumps(entries),encoding='utf-8');before=data.read_bytes()
     make_gallery.build(fixture);assert data.read_bytes()==before
     food=source/'food';food.mkdir();photo.save(food/'second-photo.png')
-    updated,_=make_gallery.build(fixture)
+    updated,_=make_gallery.build(fixture,location='Milan')
     assert len(updated)==2 and updated[0]==entries[0] and updated[1]['category']=='food'
+    assert updated[1]['location']=='Milan'
+    subset,_=make_gallery.build(fixture,source=food)
+    assert subset==updated
+    dirty=json.loads(data.read_text(encoding='utf-8'))
+    dirty[0].update(caption='Old title',title='Old title',description='Old description')
+    data.write_text(json.dumps(dirty),encoding='utf-8')
+    cleaned,_=make_gallery.build(fixture)
+    assert cleaned==updated
     first.unlink();retained,removed=make_gallery.build(fixture)
     assert retained==updated and removed==[entries[0]['file']]
     excluded=source/'excluded-photo.png';photo.save(excluded);original=excluded.read_bytes()
@@ -351,10 +406,12 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertTrue(pictograph_errors(r"\ud83d\ude80"))
         self.assertTrue(pictograph_errors(r"\u{1f680}"))
         self.assertFalse(pictograph_errors("vg ↗ ↓ ← –"))
-        for color in ("#808080", "#123", "#12345678", "gray", "rgb(0 0 0 / .2)", "hsl(0 0% 50%)", "color(srgb 0 0 0)"):
+        for color in ("#808080", "#123", "#12345678", "gray", "white", "#121212", "#F2EEE6",
+                      "rgb(0 0 0 / .2)", "hsl(0 0% 50%)", "color(srgb 0 0 0)"):
             self.assertTrue(css_palette_errors(f".example {{ background: {color}; }}"), color)
             self.assertTrue(svg_palette_errors(f'<svg xmlns="http://www.w3.org/2000/svg"><path fill="{color}"/></svg>'), color)
-        for color in ("white", "#fff", "#d8d1c5", "#D8D1C522", "rgba(255,255,255,.15)", "rgb(11 11 11 / 25%)", "transparent", "#F2EEE6 !important"):
+        for color in ("#FFFFFF", "#fff", "rgba(255,255,255,.15)", "#faf9f6", "#EFECE5", "#D9D5CC22", "#5E5E5E", "rgba(250,249,246,.15)",
+                      "rgb(11 11 11 / 25%)", "transparent", "#FAF9F6 !important"):
             self.assertFalse(color_errors(color), color)
         self.assertTrue(css_palette_errors(".example { --bad: pink; color: var(--bad); }"))
         self.assertTrue(css_palette_errors(".example { color: var(--missing, brown); }"))
@@ -383,7 +440,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             finally:
                 globals()["ROOT"] = original_root
 
-    def test_film_assets_and_no_deleted_references(self):
+    def test_assets_and_no_deleted_references(self):
         for name in ("laptop", "coffee", "camera", "stamp", "saturn", "moon"):
             path = ROOT / f"assets/images/objects/{name}.webp"
             info = webp_info(path, metadata_free=True)
@@ -395,8 +452,10 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertEqual(len(grain.findall(".//{*}feTurbulence")), 1)
         self.assertEqual(grain.find(".//{*}feColorMatrix").attrib["values"], "0")
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        for value in ('position: fixed', 'opacity: .055', 'pointer-events: none', 'mix-blend-mode: soft-light'):
-            self.assertIn(value, css)
+        for value in ('film-grain.svg', 'gradient(', 'film-strip.svg', 'box-shadow'):
+            self.assertNotIn(value, css)
+        self.assertIn(".hero-calculator, .hero-pen { mix-blend-mode: multiply; }", css)
+        self.assertIn('pointer-events: none', css)
         for match in re.finditer(r'url\(["\']?([^)"\']+)["\']?\)', css):
             url = match[1]
             if urlsplit(url).scheme or url.startswith("#"):
@@ -415,7 +474,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertEqual(re.findall(r"<section[^>]*aria-labelledby=\"([^\"]+)\"", home), [
             "hero-title", "about-title", "work-title", "off-clock-title", "contact-strip-title",
         ])
-        for rail in ("About / 01", "Projects / 02", "OFF THE CLOCK / 03", "Contact / 04"):
+        for rail in ("About / 01", "Projects / 02", "INTERESTS / 03", "Contact / 04"):
             self.assertIn(rail, home)
         about = re.search(r'<div class="about-copy">(.*?)</div>', home, re.S)[1]
         self.assertEqual([plain_text(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", about, re.S)], [
@@ -441,9 +500,9 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         interests = re.findall(r'<article class="interest-card">(.*?)</article>', home, re.S)
         self.assertEqual(len(interests), 3)
         self.assertEqual([plain_text(re.search(r"<p>(.*?)</p>", card)[1]) for card in interests], [
-            "I'm learning Spanish and have taken Spanish Pragmatics and Advanced Spanish through Columbia's LAIC department.",
+            "I have taken Spanish Pragmatics and Advanced Spanish through Columbia's LAIC department.",
             "I'm fascinated by space, especially space exploration and the search for other life.",
-            "I love classics. Favorites include Pride and Prejudice, Dracula, Jane Eyre, and And Then There Were None.",
+            "I love a good classic. Favorites include Pride and Prejudice, Dracula, Jane Eyre, and And Then There Were None.",
         ])
         for number, (card, title) in enumerate(zip(interests, ("Spanish", "Space", "Literature")), 1):
             self.assertIn(f"<h3>{title}</h3>", card)
@@ -465,27 +524,54 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertIn("<title>Experience — Vanessa Glowczewski</title>", page)
         self.assertNotIn('class="about-copy"', page)
         self.assertNotIn('class="polaroid"', page)
-        groups = re.findall(r'<section class="timeline-section".*?</section>', page, re.S)
+        groups = re.findall(r'<section class="receipt-group".*?</section>', page, re.S)
         self.assertEqual(len(groups), 3)
         self.assertEqual([plain_text(re.search(r"<h2[^>]*>(.*?)</h2>", group)[1]) for group in groups], [
-            "Experience", "Leadership & Involvement", "Education",
+            "Work Experience", "Leadership & Involvement", "Education",
         ])
         expected_titles = [
             ["Supply Chain Development Innovation Intern, Kraft Heinz", "Engineering & EHS Intern, Trophy Foods"],
-            ["Multicultural Business Association · Fellow", "Engineering Student Council · Campus Affairs", "Columbia Gourmand · Vice President", "Columbia INFORMS · Co-President", "Mentor, Society of Women Engineers"],
+            ["Engineering Student Council · Campus Affairs", "Columbia Gourmand · Vice President", "Columbia INFORMS · Co-President", "Multicultural Business Association · Fellow", "Mentor, Society of Women Engineers"],
             ["Columbia University · Industrial Engineering"],
         ]
         expected_dates = [
             ["May – Aug 2026", "Jun – Aug 2025"],
-            ["Oct 2026 – Present", "May 2025 – Present", "Jan 2025 – Present", "Sep 2024 – Present", "Sep 2024 – Present"],
+            ["May 2025 – Present", "Jan 2025 – Present", "Sep 2024 – Present", "Oct 2026 – Present", "Sep 2024 – Present"],
             ["May 2028"],
         ]
         for group, titles, dates in zip(groups, expected_titles, expected_dates):
             self.assertEqual([plain_text(t) for t in re.findall(r"<h3>(.*?)</h3>", group)], titles)
-            self.assertEqual(re.findall(r'<li><span class="label">(.*?)</span>', group), dates)
+            self.assertEqual(re.findall(r'<span class="receipt-date">(.*?)</span>', group), dates)
         self.assertIn("Mentor in SWE's mentorship program. Attended the 2026 SWE conference in Boston.", groups[1])
-        self.assertIn("Built an automated root cause analysis dashboard and a supply chain losses forecasting tool, led continuous improvement reviews, and directed cross-team workshops to pilot new process flows.", groups[0])
-        self.assertIn("Worked on safety and engineering programs, including Lockout Tagout, facility layouts, and employee safety training.", groups[0])
+        self.assertEqual(re.findall(r"<p>(.*?)</p>", groups[0]), [
+            "Operations projects.", "Engineering projects.",
+        ])
+        self.assertIn('<h1 id="page-title">EXPERIENCE</h1>', page)
+        items = [a for t, a in Document(page).elements if "data-receipt-item" in a]
+        self.assertEqual(len(items), 8)
+        total = re.search(r"<!-- RECEIPT_TOTAL_START -->(\d+)<!-- RECEIPT_TOTAL_END -->", page)
+        self.assertEqual(int(total[1]), len(items))
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        self.assertIn("max-width: 420px", css)
+        self.assertIn("font: 400 .75rem/1.65 var(--font-mono)", css)
+        for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            if re.search(r"\b(?:dotted|dashed)\b", declarations):
+                self.assertEqual(selector.strip(), ".receipt-leader")
+                self.assertIn("1px dotted", declarations)
+        self.assertIn(".site-footer { border-top: 1px solid var(--line); background: var(--background); }", css)
+        self.assertNotIn("box-shadow", css)
+        # Changing the HTML source must change TOTAL without a browser or hand edits.
+        original = generate.ROOT
+        with tempfile.TemporaryDirectory(dir=ROOT / ".checks") as temporary:
+            fixture = Path(temporary)
+            path = fixture / "experience.html"
+            path.write_text(re.sub(r'<li class="receipt-item" data-receipt-item>.*?</li>', "", page, count=1, flags=re.S), encoding="utf-8")
+            try:
+                generate.ROOT = fixture
+                generate.update_receipt_total()
+                self.assertIn("<!-- RECEIPT_TOTAL_START -->7<!-- RECEIPT_TOTAL_END -->", path.read_text(encoding="utf-8"))
+            finally:
+                generate.ROOT = original
 
     def test_removed_sources_and_project_link_policy(self):
         sources = list(ROOT.glob("*.html")) + list(ROOT.glob("*.md")) + [ROOT / "sitemap.xml"]
@@ -503,24 +589,66 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
     def test_palette_contrast(self):
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         palette = dict(re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6});", css))
-        expected = {"black":"#0B0B0B","charcoal":"#121212","surface":"#1A1A1A","line":"#2A2A2A",
-                    "muted":"#8C8C8C","warm-gray":"#BDB8AE","beige":"#D8D1C5","off-white":"#F2EEE6","white":"#FFFFFF"}
+        expected = {"background":"#FAF9F6","surface":"#EFECE5","line":"#D9D5CC",
+                    "text":"#0B0B0B","muted":"#5E5E5E","paper":"#FFFFFF"}
         self.assertEqual(palette, expected)
 
         def luminance(color):
             channels = [int(color[i:i+2],16)/255 for i in (1,3,5)]
             return sum((c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)*w for c,w in zip(channels,(.2126,.7152,.0722)))
 
-        # AA at the brightest possible soft-light grain sample, not the average.
-        for background in ("black","charcoal","surface"):
-            rgb = [int(palette[background][i:i+2],16)/255 for i in (1,3,5)]
-            grain = [c+.055*((((16*c-12)*c+4)*c if c<=.25 else c**.5)-c) for c in rgb]
-            bright = "#"+"".join(f"{round(c*255):02X}" for c in grain)
-            for foreground in ("muted","warm-gray","beige","off-white","white"):
-                a,b=luminance(palette[foreground]),luminance(bright)
+        # Grain and vignette are disabled, so test each actual text/surface pair.
+        for background in ("background","surface","paper"):
+            for foreground in ("muted","text"):
+                a,b=luminance(palette[foreground]),luminance(palette[background])
                 self.assertGreaterEqual((max(a,b)+.05)/(min(a,b)+.05),4.5,(foreground,background))
-        a,b=luminance(palette["black"]),luminance(palette["beige"])
+        a,b=luminance(palette["text"]),luminance(palette["background"])
         self.assertGreaterEqual((b+.05)/(a+.05),4.5)
+
+    def test_light_theme_typography_and_shared_copy(self):
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        self.assertIn('--font-display: var(--font-body);', css)
+        self.assertIn('--font-body: "Inter", sans-serif;', css)
+        self.assertIn('font-weight: 600; font-style: normal;', css)
+        self.assertNotRegex(css, r"(?<![-\w])serif\b")
+        self.assertNotIn("font: italic", css)
+        self.assertIn('--heading-size: clamp(2.5rem, 5vw, 3.75rem);', css)
+        self.assertIn('h1 { font-size: var(--heading-size); }', css)
+        self.assertNotRegex(css, r"\.hero h1\s*\{[^}]*font-size")
+        self.assertIn('font: 400 .8rem/1.4 var(--font-display)', css)
+        self.assertIn('--gallery-grayscale: 0;', css)
+        self.assertIn('img[src$="/saturn.webp"], img[src$="/moon.webp"] { filter: grayscale(1) invert(1); }', css)
+        self.assertIn('body { margin: 0; color: var(--text); background: var(--background);', css)
+        self.assertIn('border: 1px solid var(--text); border-radius: 2px; color: var(--text); background: transparent;', css)
+        self.assertIn('.button-primary { color: var(--background); background: var(--text); }', css)
+        home = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("make it so", home)
+        self.assertNotIn("hero-kicker", home)
+        self.assertNotIn("Say hello", home)
+        self.assertIn('href="contact.html">Contact <span', home)
+        self.assertEqual(plain_text(re.search(r'<p class="hero-position">(.*?)</p>', home)[1]),
+                         "Industrial Engineering student at Columbia, interested in product, AI, and operations.")
+        pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html"))
+        pages.append(ROOT / "templates/project.html")
+        for page in pages:
+            text = page.read_text(encoding="utf-8")
+            with self.subTest(page=str(page.relative_to(ROOT))):
+                footer = re.search(r'<div class="footer-main">(.*?)</div></div>', text, re.S)[1]
+                self.assertEqual(plain_text(footer), "Want to connect? Let's chat.")
+                elements = Document(text).elements
+                self.assertTrue(any(tag == "meta" and attrs.get("name") == "theme-color"
+                                    and attrs.get("content") == "#FAF9F6" for tag, attrs in elements))
+        for path in source_files():
+            text = path.read_text(encoding="utf-8")
+            for url in re.findall(r'https://fonts\.googleapis\.com/[^"\'<>\s]+', text):
+                self.assertTrue(url.startswith("https://fonts.googleapis.com/css2?family=Inter:"),
+                                str(path.relative_to(ROOT)))
+                self.assertNotIn("family=", url.split("family=Inter:", 1)[1])
+        favicon = (ROOT / "assets/favicon.svg").read_text(encoding="utf-8")
+        self.assertNotIn("@font-face", favicon)
+        self.assertIn("sans-serif", favicon)
+        self.assertNotRegex(favicon, r"(?<![-\w])serif\b")
+
     def test_resume_is_not_publicly_downloadable(self):
         pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html"))
         for page in pages:
@@ -664,7 +792,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 nav_links = [attrs["href"].split("/")[-1] for tag, attrs in Document(nav).elements if tag == "a"]
                 self.assertEqual(nav_links, ["index.html", "experience.html", "projects.html", "gallery.html", "contact.html"])
                 for tag, attrs in doc.elements:
-                    for reference in ("aria-labelledby", "aria-controls"):
+                    for reference in ("aria-labelledby", "aria-controls", "aria-describedby"):
                         for identifier in attrs.get(reference, "").split():
                             self.assertIn(identifier, doc.ids, f"Missing accessible reference: {identifier}")
                     if tag == "img":

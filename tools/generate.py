@@ -1,6 +1,7 @@
 """Regenerate project pages, gallery fallback, and sitemap. Standard library only."""
 import argparse
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -81,7 +82,9 @@ def load_gallery():
         if not isinstance(file, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*\.webp", file) or file in files:
             raise ValueError("Gallery files must be unique local WebP filenames.")
         files.add(file)
-        for field in ("category", "caption", "alt"):
+        if {"caption", "title", "description"}.intersection(entry):
+            raise ValueError(f"{file}: use only location for the gallery caption.")
+        for field in ("category", "location", "alt"):
             if not isinstance(entry.get(field), str) or not entry[field].strip():
                 raise ValueError(f"{file}: gallery {field} must be nonempty text.")
         if not re.fullmatch(r"[a-z][a-z0-9-]*", entry["category"]):
@@ -110,7 +113,7 @@ def gallery_figure(entry):
         f'<img src="assets/images/gallery/{file}" alt="{escape(entry["alt"])}" '
         f'width="{entry["width"]}" height="{entry["height"]}" loading="lazy" decoding="async" '
         f'style="object-position: {escape(entry["focus"])}"></a>'
-        f'<figcaption class="gallery-caption">{escape(entry["caption"])}</figcaption></figure>'
+        f'<figcaption class="gallery-caption">{escape(entry["location"])}</figcaption></figure>'
     )
 
 
@@ -141,9 +144,34 @@ def site_meta(site_url, path, include_preview=True):
     return "\n  ".join(metadata)
 
 
+def update_receipt_total():
+    class ItemCounter(HTMLParser):
+        count = 0
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "li" and "data-receipt-item" in dict(attrs):
+                self.count += 1
+
+    path = ROOT / "experience.html"
+    content = path.read_text(encoding="utf-8")
+    counter = ItemCounter()
+    counter.feed(content)
+    if not counter.count:
+        raise ValueError("The experience receipt must contain line items.")
+    content, count = re.subn(
+        r"<!-- RECEIPT_TOTAL_START -->.*?<!-- RECEIPT_TOTAL_END -->",
+        f"<!-- RECEIPT_TOTAL_START -->{counter.count}<!-- RECEIPT_TOTAL_END -->",
+        content, flags=re.S,
+    )
+    if count != 1:
+        raise ValueError("experience.html must contain one generated receipt-total marker.")
+    path.write_text(content, encoding="utf-8", newline="\n")
+
+
 def generate(site_url=None):
     projects = load_projects()
     gallery = load_gallery()
+    update_receipt_total()
     # Preserve the deployment URL on subsequent plain runs.
     if not site_url and (ROOT / "sitemap.xml").exists():
         match = re.search(r"<loc>(https://[^<]+?)/index\.html</loc>", (ROOT / "sitemap.xml").read_text(encoding="utf-8"))

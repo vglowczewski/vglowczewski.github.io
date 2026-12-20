@@ -2,7 +2,7 @@
   {
     "file": "travel-copenhagen-castle-kitchen.webp",
     "category": "travel",
-    "caption": "Copenhagen castle kitchen",
+    "location": "Copenhagen",
     "alt": "Copenhagen castle kitchen",
     "focus": "center",
     "width": 800,
@@ -13,7 +13,7 @@
   {
     "file": "travel-interlaken-parachuter.webp",
     "category": "travel",
-    "caption": "Interlaken parachuter",
+    "location": "Interlaken",
     "alt": "Interlaken parachuter",
     "focus": "center",
     "width": 800,
@@ -24,7 +24,7 @@
   {
     "file": "travel-lake-lucerne-swan.webp",
     "category": "travel",
-    "caption": "Lake lucerne swan",
+    "location": "Lake Lucerne",
     "alt": "Lake lucerne swan",
     "focus": "center",
     "width": 800,
@@ -35,7 +35,7 @@
   {
     "file": "travel-milan-pinacoteca-di-brera.webp",
     "category": "travel",
-    "caption": "Milan pinacoteca di brera",
+    "location": "Milan - Brera",
     "alt": "Milan pinacoteca di brera",
     "focus": "center",
     "width": 800,
@@ -46,7 +46,7 @@
   {
     "file": "travel-milan-sforzesco-castle.webp",
     "category": "travel",
-    "caption": "Milan sforzesco castle",
+    "location": "Milan - Sforzesco Castle",
     "alt": "Milan sforzesco castle",
     "focus": "center",
     "width": 800,
@@ -57,7 +57,7 @@
   {
     "file": "travel-oxford-meadows.webp",
     "category": "travel",
-    "caption": "Oxford meadows",
+    "location": "Oxford meadows",
     "alt": "Oxford meadows",
     "focus": "center",
     "width": 800,
@@ -68,7 +68,7 @@
   {
     "file": "travel-oxford-radcliffe-square.webp",
     "category": "travel",
-    "caption": "Oxford radcliffe square",
+    "location": "Oxford - Radcliffe Square",
     "alt": "Oxford radcliffe square",
     "focus": "center",
     "width": 800,
@@ -79,7 +79,7 @@
   {
     "file": "travel-rome-river-tiber.webp",
     "category": "travel",
-    "caption": "Rome river tiber",
+    "location": "Rome - River Tiber",
     "alt": "Rome river tiber",
     "focus": "center",
     "width": 800,
@@ -90,7 +90,7 @@
   {
     "file": "travel-rome-tree-lined-street.webp",
     "category": "travel",
-    "caption": "Rome tree lined street",
+    "location": "Rome",
     "alt": "Rome tree lined street",
     "focus": "center",
     "width": 800,
@@ -101,7 +101,7 @@
   {
     "file": "travel-scottsdale-camelback-mountain.webp",
     "category": "travel",
-    "caption": "Scottsdale camelback mountain",
+    "location": "Scottsdale - Camelback Mountain",
     "alt": "Scottsdale camelback mountain",
     "focus": "center",
     "width": 800,
@@ -112,7 +112,7 @@
   {
     "file": "travel-seoul-gyeongbokgung-palace.webp",
     "category": "travel",
-    "caption": "Seoul gyeongbokgung palace",
+    "location": "Seoul - Gyeongbokgung Palace",
     "alt": "Seoul gyeongbokgung palace",
     "focus": "center",
     "width": 800,
@@ -123,7 +123,7 @@
   {
     "file": "travel-seoul-gyeongbokgung-roof.webp",
     "category": "travel",
-    "caption": "Seoul gyeongbokgung roof",
+    "location": "Seoul - Gyeongbokgung Palace",
     "alt": "Seoul gyeongbokgung roof",
     "focus": "center",
     "width": 800,
@@ -134,7 +134,7 @@
   {
     "file": "travel-zurich-clocktower.webp",
     "category": "travel",
-    "caption": "Zurich clocktower",
+    "location": "Zurich",
     "alt": "Zurich clocktower",
     "focus": "center",
     "width": 800,

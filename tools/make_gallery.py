@@ -1,6 +1,7 @@
 """Offline gallery derivatives. Use tools/.venv/Scripts/python tools/make_gallery.py.
 
-Sources are private and ignored. Edited JSON entries are retained verbatim.
+Sources are private and ignored. Edited JSON entries are retained.
+Captions use only an explicitly supplied location, never a filename description.
 Only new sources are added; missing sources are reported, never deleted.
 gallery-exclusions.json prevents deliberately removed photos from being readded.
 The site and standard-library generator never import Pillow.
@@ -25,8 +26,10 @@ def stem_slug(stem):
     return slug
 
 
-def build(root=ROOT, source=None):
-    source = source or root / "tools/source/gallery"
+def build(root=ROOT, source=None, location=None):
+    source = (source or root / "tools/source/gallery").resolve()
+    if not source.is_dir():
+        raise ValueError(f"Gallery source folder does not exist: {source}")
     target = root / "assets/images/gallery"
     data_path = root / "data/gallery.json"
     exclusions_path = root / "tools/gallery-exclusions.json"
@@ -43,10 +46,18 @@ def build(root=ROOT, source=None):
     existing = {entry["file"]: entry for entry in entries}
     if len(existing) != len(entries):
         raise ValueError("gallery.json contains duplicate file values.")
+    if location is not None and (not isinstance(location, str) or not location.strip()):
+        raise ValueError("location must be nonempty text.")
+    for entry in entries:
+        if not isinstance(entry.get("location"), str) or not entry["location"].strip():
+            raise ValueError(f'{entry["file"]}: set a location in gallery.json before importing.')
+        for field in ("caption", "title", "description"):
+            entry.pop(field, None)
     target.mkdir(parents=True, exist_ok=True)
     seen = set()
     for photo in sorted(p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in EXTENSIONS):
-        relative = photo.relative_to(source)
+        gallery_source = root / "tools/source/gallery"
+        relative = photo.relative_to(gallery_source if photo.is_relative_to(gallery_source) else source)
         category = relative.parts[0].lower() if len(relative.parts) > 1 else "travel"
         # Category prefix prevents root/travel and food filename collisions.
         nested = relative.with_suffix("").parts
@@ -59,6 +70,8 @@ def build(root=ROOT, source=None):
             continue
         if file in seen:
             raise ValueError(f"Two sources produce {file}; rename one source.")
+        if file not in existing and location is None:
+            raise ValueError(f"{file}: supply --location for new photos; import one location at a time.")
         seen.add(file)
         with Image.open(photo) as original:
             oriented = ImageOps.exif_transpose(original).convert("RGB")
@@ -79,9 +92,9 @@ def build(root=ROOT, source=None):
                     raise ValueError(f"Unexpected metadata in {output.name}")
             sizes["thumbnail" if not suffix else "full"] = {"width": width, "height": height}
         if file not in existing:
-            caption = re.sub(r"[-_]+", " ", photo.stem).strip()
-            caption = caption[:1].upper() + caption[1:]
-            entry = {"file": file, "category": category, "caption": caption, "alt": caption, "focus": "center",
+            alt = re.sub(r"[-_]+", " ", photo.stem).strip()
+            alt = alt[:1].upper() + alt[1:]
+            entry = {"file": file, "category": category, "location": location.strip(), "alt": alt, "focus": "center",
                      "width": sizes["thumbnail"]["width"], "height": sizes["thumbnail"]["height"],
                      "full_width": sizes["full"]["width"], "full_height": sizes["full"]["height"]}
             entries.append(entry)
@@ -100,5 +113,7 @@ def build(root=ROOT, source=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
-    build()
+    parser.add_argument("--source", type=Path, help="Import only this source folder.")
+    parser.add_argument("--location", help="Location caption for new photos in this import.")
+    args = parser.parse_args()
+    build(source=args.source, location=args.location)

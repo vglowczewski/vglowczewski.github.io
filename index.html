@@ -15,13 +15,14 @@
   <meta name="twitter:image" content="https://vglowczewski.github.io/assets/images/social-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <!-- SITE_META_END -->
-  <meta name="theme-color" content="#0B0B0B">
+  <meta name="theme-color" content="#FAF9F6">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/site.js" defer></script>
+  <script src="js/hero.js" defer></script>
 </head>
 <body class="home-page">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -37,20 +38,27 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-inner">
         <div class="hero-copy">
-          <p class="hero-label">PRODUCT / AI / OPERATIONS</p>
-          <p class="hero-kicker"> make it so </p>
           <h1 id="hero-title">Vanessa<br>Glowczewski</h1>
           <p class="hero-position">Industrial Engineering student at Columbia, interested in product, AI, and operations.</p>
           <div class="button-row">
             <a class="button button-primary" href="projects.html">Explore my projects <span aria-hidden="true">↗</span></a>
-            <a class="button button-subtle" href="contact.html">Say hello <span aria-hidden="true">↗</span></a>
+            <a class="button button-subtle" href="contact.html">Contact <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-        <div class="hero-art" role="img" aria-label="Grayscale Saturn with an orbiting moon, a coffee cup, and a laptop">
-          <img class="hero-object hero-saturn" src="assets/images/objects/saturn.webp" width="558" height="221" alt="" aria-hidden="true" fetchpriority="high">
-          <span class="moon-orbit" aria-hidden="true"><span class="orbiting-moon"><img src="assets/images/objects/moon.webp" width="248" height="248" alt="" aria-hidden="true"></span></span>
-          <img class="hero-object hero-coffee" src="assets/images/objects/coffee.webp" width="543" height="520" alt="" aria-hidden="true">
-          <img class="hero-object hero-laptop" src="assets/images/objects/laptop.webp" width="850" height="731" alt="" aria-hidden="true">
+        <div class="hero-art" role="group" aria-label="Desk objects, drag to rearrange">
+          <p id="hero-drag-help" class="sr-only">Drag to rearrange. With a cutout focused, use the arrow keys to move it, Shift for larger steps, and Home or Escape to reset it.</p>
+          <button class="hero-cutout hero-coffee" type="button" aria-label="Move the coffee cup" aria-describedby="hero-drag-help" data-drag-cutout disabled>
+            <img src="assets/images/objects/coffee.webp" width="543" height="520" alt="" aria-hidden="true" draggable="false">
+          </button>
+          <button class="hero-cutout hero-laptop" type="button" aria-label="Move the laptop" aria-describedby="hero-drag-help" data-drag-cutout disabled>
+            <img src="assets/images/objects/laptop.webp" width="850" height="731" alt="" aria-hidden="true" draggable="false">
+          </button>
+          <button class="hero-cutout hero-calculator" type="button" aria-label="Move the calculator" aria-describedby="hero-drag-help" data-drag-cutout disabled>
+            <img src="assets/images/objects/calculator.png" width="1383" height="1293" alt="" aria-hidden="true" draggable="false">
+          </button>
+          <button class="hero-cutout hero-pen" type="button" aria-label="Move the pen" aria-describedby="hero-drag-help" data-drag-cutout disabled>
+            <img src="assets/images/objects/pen.png" width="692" height="740" alt="" aria-hidden="true" draggable="false">
+          </button>
         </div>
 
         <div class="hero-bottom"><a href="#selected-work">A few things I’ve worked on <span aria-hidden="true">↓</span></a></div>
@@ -101,7 +109,7 @@
   </main>
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-main"><div><p>Have something in mind? <a href="contact.html">Let’s talk.</a></p></div></div>
+      <div class="footer-main"><div><p>Want to connect? <a href="contact.html">Let's chat.</a></p></div></div>
       <div class="footer-bottom"><span>© Vanessa Glowczewski</span></div>
     </div>
   </footer>
