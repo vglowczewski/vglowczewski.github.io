@@ -38,6 +38,8 @@ python tools/check.py
 
 `check.py` validates content and navigation, image metadata, generated content, theme contrast, and interaction safeguards. It also fails on emoji-presentation characters, variation selectors, text UI icons (including escaped forms), and colors outside the site palette (including SVGs). Normal copy punctuation and copyright text remain valid.
 
+For optional rendered hero checks, open the local preview in Factory's browser, find its target ID with `agent-browser tab list --json`, then run `py tools/check.py --browser-target TARGET_ID`. This checks the two-line name's fit, shared serif font, theme colors, and reduced-motion state at responsive widths.
+
 Contact links are defined in the `CONTACT` object in `js/site.js`. The HTML fallback links need to be updated to match.
 
 Experience items live in `experience.html`. Keep `data-receipt-item` on each role or education item, then regenerate to update TOTAL. The generated total works without JavaScript.
@@ -81,10 +83,10 @@ Run `tools/.venv/Scripts/python.exe tools/make_favicons.py` to regenerate the co
 
 ## Notes
 
-- Typography: Georgia headings, Inter body and labels, and Courier Prime only inside the Experience receipt.
+- Typography: Georgia headings (including the uppercase hero name), Inter body and labels, and Courier Prime only inside the Experience receipt.
 - The hero is visible on mobile and desktop. Labeled objects link to Projects, Gallery, Experience, and Contact; coffee is decorative. Dragging suppresses navigation, while a normal click follows the link. Focused links support arrow keys, Shift for larger steps, and Home/Escape to reset.
 - The default light theme uses `#F7F5F0` and `#0B0B0B`. The moon in the always-dark home orbit band toggles the dark theme and stores it under `portfolio-theme`. Blocked storage still allows the toggle to work for the current page.
-- The travel film loops slowly, pauses on hover/focus, supports mouse dragging and native touch scrolling, and links to the gallery. Reduced motion makes it a static horizontal strip. Cutout tossing, steam, scroll reveals, stars, receipt printing, gallery development, and the moon orbit also respect reduced motion.
+- The travel film loops slowly, pauses on hover/focus, supports mouse dragging and native touch scrolling, and links to the gallery. Reduced motion makes it a static horizontal strip. Name reveals, cutout tossing, steam, scroll reveals, stars, receipt printing, gallery development, and the moon orbit also respect reduced motion.
 - `tools/design-review.html` is a local-only type and artwork sheet (git-ignored). View it at `/tools/design-review.html` on the preview server.
 
 ## License

@@ -1,4 +1,5 @@
 """Static-site checks. Run: py tools/check.py"""
+import argparse
 import contextlib
 import copy
 import colorsys
@@ -24,6 +25,7 @@ from media import webp_info
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = {"#FFFFFF", "#F7F5F0", "#EFECE5", "#D9D5CC", "#0B0B0B", "#5E5E5E",
            "#7A1F2B", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#B8485A"}
+BROWSER_TARGET = None
 SOURCE_TYPES = {".html", ".js", ".json", ".css", ".svg"}
 COLOR_ATTRIBUTES = {"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"}
 
@@ -203,7 +205,7 @@ class SiteChecks(unittest.TestCase):
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         self.assertNotRegex(css, r"\.hero-art\s*\{[^}]*display:\s*none")
         self.assertIn("min-width: 44px; min-height: 44px", css)
-        self.assertIn("animation: name-underline 800ms", css)
+        self.assertNotIn(".hero h1::after", css)
         self.assertIn("animation: desk-toss 650ms", css)
         self.assertIn("animation: coffee-steam 9s", css)
         rotations = [int(n) for n in re.findall(r"--rotation: (-?\d+)deg", css)]
@@ -217,6 +219,32 @@ class SiteChecks(unittest.TestCase):
                          "Escape", "suppressedClicks", "event.preventDefault()", "Math.hypot"):
             self.assertIn(behavior, script)
         self.assertNotIn("desktop.matches", script)
+
+    def test_hero_name(self):
+        home = (ROOT / "index.html").read_text(encoding="utf-8")
+        heading = re.search(r'<h1 id="hero-title"[^>]*>(.*?)</h1>', home)[1]
+        self.assertEqual(plain_text(heading), "Vanessa Glowczewski")
+        self.assertIn('aria-label="Vanessa Glowczewski"', home)
+        self.assertEqual(home.count('class="hero-name-mask"'), 2)
+        decorative = [a for t, a in Document(heading).elements if t == "svg"]
+        self.assertEqual(decorative, [])
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        frames = re.search(r"@keyframes hero-name-rise\s*\{((?:[^{}]|\{[^{}]*\})*)\}", css)[1]
+        self.assertTrue(set(re.findall(r"([\w-]+)\s*:", frames)) <= {"opacity", "transform"})
+        self.assertIn("600 clamp(2.25rem, 5vw, 4.25rem)/.95 var(--font-display)", css)
+        self.assertIn("letter-spacing: -.01em; text-transform: uppercase", css)
+        self.assertIn("animation-delay: 120ms", css)
+        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
+        self.assertIn(".hero-name-line { transform: none; }", reduced)
+
+    def test_rendered_hero_name(self):
+        if not BROWSER_TARGET:
+            self.skipTest("Use --browser-target TARGET_ID for rendered hero checks.")
+        from check_hero_browser import run_checks
+        results = run_checks(BROWSER_TARGET)
+        self.assertTrue({1440, 1024, 390} <= {item["width"] for item in results})
+        for result in results:
+            self.assertEqual(result["failures"], [], result)
 
     def test_quotes_film_and_night_band(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -714,7 +742,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             if "var(--font-mono)" in declarations:
                 self.assertIn(".receipt", selector)
             if "var(--accent)" in declarations:
-                self.assertTrue(any(value in selector for value in (":hover", ":focus-within", ".stamp-ink", ".hero h1::after", 'aria-current="page"')), selector)
+                self.assertTrue(any(value in selector for value in (":hover", ":focus-within", ".stamp-ink", 'aria-current="page"')), selector)
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertEqual(plain_text(re.search(r'<p class="hero-position">(.*?)</p>', home)[1]),
                          "Industrial Engineering student at Columbia, interested in product, AI, and operations.")
@@ -1023,4 +1051,8 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--browser-target")
+    options, remaining = parser.parse_known_args()
+    BROWSER_TARGET = options.browser_target
+    unittest.main(argv=[sys.argv[0], *remaining], verbosity=2)
