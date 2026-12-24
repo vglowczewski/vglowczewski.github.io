@@ -75,7 +75,9 @@ The optional stamp mask preserves the processed stamp's texture and transparency
 
 ## Social preview
 
-`tools/social-preview.html` is the source for the 1200×630 share card. `tools/render_social.py` renders it with the browser you point to with the `AGENT_BROWSER_CDP` environment variable. It also updates the sans-serif favicon, which uses a system fallback without an external font request. If the screenshot fails, it falls back to a canvas render and says so in the output.
+`tools/social-preview.html` is the source for `assets/social-card.png`, the 1200×630 share card. Run `tools/.venv/Scripts/python.exe tools/render_social.py`. It uses headless Chromium when permitted and available, otherwise Pillow with local Georgia and Inter TTF files. The Pillow defaults are Windows Georgia Bold and `tools/source/fonts/Inter.ttf` (ignored); use `--georgia-font` and `--inter-font` for other local paths. Fonts are rendered into the image, not deployed as new site dependencies.
+
+Run `tools/.venv/Scripts/python.exe tools/make_favicons.py` to regenerate the coffee cup icon set. The cup was inspected at 16px; `--plain` selects the small-size fallback. The generated head tags use `?v=2` for both icons and the social card. The site header keeps its `vg` wordmark.
 
 ## Notes
 

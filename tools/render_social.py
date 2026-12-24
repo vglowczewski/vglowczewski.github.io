@@ -1,93 +1,162 @@
-"""Offline browser rendering of social-preview.html. No site dependencies.
+"""Render the 1200x630 social card from social-preview.html, never from SVG.
 
-Use tools/.venv/Scripts/python; start the local preview server first.
-Uses the supplied AGENT_BROWSER_CDP
-endpoint without discovering/launching another browser. If screenshot capture
-is unavailable, an explicitly reported browser-canvas fallback uses the same
-loaded fonts, source image, and HTML layout. Never claims that is a screenshot.
+Use Chromium headlessly when available outside the embedded-browser environment.
+Otherwise use Pillow and local Georgia/Inter font files. Requires the optional
+tools/.venv image environment for the Pillow fallback.
 """
 import argparse
-import base64
-import json
+from html.parser import HTMLParser
+import os
 from pathlib import Path
-import struct
-
-from browser_cdp import Browser
+import re
+import shutil
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "tools/social-preview.html"
+TARGET = ROOT / "assets/social-card.png"
 
 
-def render(base):
-    browser = Browser()
-    def evaluate(js):
-        return browser.evaluate("document.querySelector('iframe').contentWindow.eval(" + json.dumps(js) + ")")
-    try:
-        browser.call("Page.navigate", {"url": base + "/tools/render-frame.html"})
-        browser.evaluate("""new Promise(resolve=>{const end=Date.now()+10000;function tick(){
-          if(location.pathname.endsWith('render-frame.html')&&document.querySelector('iframe')?.contentDocument?.readyState==='complete')return resolve(true);
-          if(Date.now()>end)return resolve(false);setTimeout(tick,30)}tick()})""")
-        fonts = evaluate("""(async()=>{
-          await Promise.all([document.fonts.load('600 80px Inter'),document.fonts.load('500 13px Inter')]);
-          const img=document.querySelector('main img');if(!img.complete)await new Promise((r,j)=>{img.onload=r;img.onerror=j});
-          return [...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family);
-        })()""")
-        if not any("Inter" in font for font in fonts) or not evaluate("document.fonts.check('600 80px Inter')"):
-            raise RuntimeError("Required site fonts did not load; social rendering stopped.")
-        method = "HTML screenshot"
-        try:
-            result = browser.capture_frame(1200, 630)
-            method = f'HTML screenshot, {result["tiles"]} native unscaled tiles in attached browser'
-            content = base64.b64decode(result["data"])
-        except (RuntimeError, TimeoutError) as error:
-            if isinstance(error, RuntimeError) and "pane_hidden" not in str(error):
-                raise
-            reason = "pane_hidden" if isinstance(error, RuntimeError) else "screenshot timed out"
-            method = f"Browser canvas fallback, not a screenshot (HTML capture unavailable: {reason})"
-            value = evaluate("""(()=>{
-              const main=document.querySelector('main'),canvas=document.createElement('canvas');
-              canvas.width=1200;canvas.height=630;
-              const ctx=canvas.getContext('2d'),origin=main.getBoundingClientRect();
-              ctx.fillStyle=getComputedStyle(main).backgroundColor;ctx.fillRect(0,0,1200,630);
-              const img=main.querySelector('img'),c=getComputedStyle(img);
-              const w=parseFloat(c.width),h=parseFloat(c.height),x=img.offsetLeft,y=img.offsetTop;
-              ctx.save();ctx.filter=c.filter;ctx.translate(x+w/2,y+h/2);ctx.transform(...[new DOMMatrix(c.transform).a,new DOMMatrix(c.transform).b,new DOMMatrix(c.transform).c,new DOMMatrix(c.transform).d,0,0]);
-              ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();
-              for(const e of main.querySelectorAll('.label,h1')){
-                const style=getComputedStyle(e),r=e.getBoundingClientRect();
-                ctx.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-                ctx.fillStyle=style.color;ctx.letterSpacing=style.letterSpacing;
-                const metrics=ctx.measureText('Mg'),line=parseFloat(style.lineHeight);
-                const ascent=metrics.fontBoundingBoxAscent,descent=metrics.fontBoundingBoxDescent;
-                const lines=e.innerText.split('\\n');
-                lines.forEach((text,i)=>ctx.fillText(text,r.left-origin.left,r.top-origin.top+(line-ascent-descent)/2+ascent+i*line));
-              }
-              return canvas.toDataURL('image/png').split(',')[1];
-            })()""")
-            content = base64.b64decode(value)
-        if struct.unpack(">II", content[16:24]) != (1200, 630):
-            raise RuntimeError(f"Social preview dimensions are incorrect: {struct.unpack('>II', content[16:24])}.")
-        target = ROOT / "assets/images/social-preview.png"
-        temporary = target.with_suffix(".tmp")
-        temporary.write_bytes(content)
-        temporary.replace(target)
-        # Use a system sans-serif fallback in SVG image mode, without font requests.
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">\n'
-            '  <rect width="64" height="64" rx="12" fill="#F7F5F0"/>\n'
-            '  <text x="10" y="43" fill="#0B0B0B" font-family="Inter, Arial, Helvetica, sans-serif" '
-            'font-weight="600" font-size="40" letter-spacing="-3">vg</text>\n</svg>\n'
-        )
-        (ROOT / "assets/favicon.svg").write_text(svg, encoding="utf-8")
-        report = {"method": method, "size": [1200, 630], "loaded_fonts": sorted(set(fonts)), "favicon": "Sans-serif vg monogram"}
-        folder = ROOT / "tools/screenshots"
-        folder.mkdir(exist_ok=True)
-        (folder / "social-render-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps(report))
-    finally:
-        browser.socket.close()
+class Composition(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.heading = ""
+        self.caption = ""
+        self.images = []
+        self.mode = ""
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"h1", "p"}:
+            self.mode = tag
+        elif tag == "br" and self.mode == "h1":
+            self.heading += "\n"
+        elif tag == "img":
+            self.images.append(dict(attrs))
+
+    def handle_endtag(self, tag):
+        if tag == self.mode:
+            self.mode = ""
+
+    def handle_data(self, text):
+        if self.mode == "h1":
+            self.heading += text
+        elif self.mode == "p":
+            self.caption += text
+
+
+def declarations(source, selector):
+    rule = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", source)[1]
+    return dict(re.findall(r"([\w-]+):\s*([^;]+)", rule))
+
+
+def render_pillow(georgia, inter):
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+    if not georgia.is_file() or not inter.is_file():
+        raise ValueError("Supply local Georgia and Inter TTF files with --georgia-font and --inter-font.")
+    source = SOURCE.read_text(encoding="utf-8")
+    layout = Composition(source)
+    scale = 2
+    canvas = Image.new("RGBA", (1200 * scale, 630 * scale), "#F7F5F0")
+    draw = ImageDraw.Draw(canvas)
+
+    def number(rule, key):
+        return float(rule[key].removesuffix("px"))
+
+    def text(selector, content, font_path):
+        rule = declarations(source, selector)
+        pixels, leading = map(float, re.search(r"\d+\s+(\d+)px/([\d.]+)", rule["font"]).groups())
+        font = ImageFont.truetype(str(font_path), round(pixels * scale))
+        expected = "Georgia" if selector == "h1" else "Inter"
+        if expected.lower() not in font.getname()[0].lower():
+            raise ValueError(f"{font_path.name} is not {expected}.")
+        spacing = float(rule.get("letter-spacing", "0px").removesuffix("px")) * scale
+        width = number(rule, "width") * scale
+        lines = []
+        for paragraph in content.split("\n"):
+            line = ""
+            for word in paragraph.split():
+                candidate = f"{line} {word}".strip()
+                if line and font.getlength(candidate) + spacing * (len(candidate) - 1) > width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = candidate
+            lines.append(line)
+        ascent, descent = font.getmetrics()
+        line_height = pixels * leading * scale
+        baseline = number(rule, "top") * scale + (line_height - ascent - descent) / 2 + ascent
+        x = number(rule, "left") * scale
+        for line in lines:
+            if font.getlength(line) + spacing * (len(line) - 1) > width:
+                raise ValueError("Social-card text exceeds its column.")
+            if spacing:
+                for index, character in enumerate(line):
+                    offset = font.getlength(line[:index]) + spacing * index
+                    draw.text((x + offset, baseline), character, font=font, fill="#0B0B0B", anchor="ls")
+            else:
+                draw.text((x, baseline), line, font=font, fill="#0B0B0B", anchor="ls")
+            baseline += line_height
+
+    text("h1", layout.heading, georgia)
+    text("p", layout.caption, inter)
+    underline = declarations(source, ".underline")
+    x, y, width, height = (number(underline, key) * scale for key in ("left", "top", "width", "height"))
+    draw.rectangle((x, y, x + width - 1, y + height - 1), fill=underline["background"])
+
+    for attrs in layout.images:
+        rule = dict(re.findall(r"([\w-]+):\s*([^;]+)", attrs["style"]))
+        with Image.open((SOURCE.parent / attrs["src"]).resolve()) as original:
+            image = original.convert("RGBA")
+        alpha = image.getchannel("A")
+        image = ImageOps.grayscale(image).convert("RGBA")
+        image.putalpha(alpha)
+        width = round(number(rule, "width") * scale)
+        height = round(image.height * width / image.width)
+        image = image.resize((width, height), Image.Resampling.LANCZOS)
+        degrees = float(re.search(r"rotate\(([-\d.]+)deg\)", rule["transform"])[1])
+        image = image.rotate(-degrees, Image.Resampling.BICUBIC, expand=True)
+        left = round(number(rule, "left") * scale - (image.width - width) / 2)
+        top = round(number(rule, "top") * scale - (image.height - height) / 2)
+        canvas.alpha_composite(image, (left, top))
+
+    canvas = canvas.convert("RGB").resize((1200, 630), Image.Resampling.LANCZOS)
+    canvas.save(TARGET, optimize=True)
+    print("Social card: Pillow, local Georgia and Inter, HTML composition, 1200x630")
+
+
+def chromium():
+    if os.environ.get("FACTORY_DESKTOP_CDP_PORT"):
+        return None  # The host permits its embedded browser, not new headless sessions.
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
+        if path := shutil.which(name):
+            return path
+    path = Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Google/Chrome/Application/chrome.exe"
+    return str(path) if path.is_file() else None
+
+
+def render(args):
+    browser = None if args.pillow else chromium()
+    if browser:
+        with tempfile.TemporaryDirectory() as profile:
+            subprocess.run([browser, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                            "--force-device-scale-factor=1", "--window-size=1200,630",
+                            "--virtual-time-budget=8000", f"--user-data-dir={profile}",
+                            f"--screenshot={TARGET}", SOURCE.as_uri()],
+                           check=True, capture_output=True, timeout=40)
+        print("Social card: Chromium HTML render, 1200x630")
+    else:
+        render_pillow(args.georgia_font, args.inter_font)
+    if TARGET.stat().st_size >= 1_000_000:
+        raise ValueError("Social card must be under 1MB.")
+    print(f"Saved {TARGET.relative_to(ROOT)} ({TARGET.stat().st_size:,} bytes).")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
-    render(parser.parse_args().base_url.rstrip("/"))
+    parser.add_argument("--pillow", action="store_true", help="Force the offline Pillow fallback.")
+    parser.add_argument("--georgia-font", type=Path, default=Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/georgiab.ttf")
+    parser.add_argument("--inter-font", type=Path, default=ROOT / "tools/source/fonts/Inter.ttf")
+    render(parser.parse_args())

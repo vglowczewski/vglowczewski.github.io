@@ -4,20 +4,26 @@
   <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=1200">
-  <title>Social preview source</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/styles.css">
+  <title>Social card source</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&amp;display=swap" rel="stylesheet">
   <style>
-    html, body { width: 1200px; height: 630px; overflow: hidden; }
-    .social-preview { position: relative; width: 1200px; height: 630px; padding: 110px 80px; background: var(--background); }
-    .social-preview .label { margin-bottom: 28px; color: var(--muted); font-size: 13px; }
-    .social-preview h1 { position: relative; z-index: 1; margin: 0; font-size: 80px; line-height: 1.1; }
-    .social-preview img { position: absolute; left: 665px; top: 230px; width: 490px; transform: rotate(-13deg); }
+    * { box-sizing: border-box; }
+    html, body { width: 1200px; min-height: 630px; margin: 0; background: #F7F5F0; }
+    main { position: relative; width: 1200px; height: 630px; overflow: hidden; color: #0B0B0B; }
+    h1 { position: absolute; left: 64px; top: 139px; width: 580px; margin: 0; font: 700 76px/1.1 Georgia, serif; letter-spacing: -2px; }
+    .underline { position: absolute; left: 64px; top: 321px; width: 536px; height: 2px; background: #7A1F2B; }
+    p { position: absolute; left: 66px; top: 355px; width: 520px; margin: 0; font: 400 22px/1.6 Inter, sans-serif; }
+    img { position: absolute; display: block; height: auto; filter: grayscale(1); }
   </style>
 </head>
-<body><main class="social-preview">
-  <p class="label">PRODUCT / AI / OPERATIONS</p>
+<body><main>
   <h1>Vanessa<br>Glowczewski</h1>
-  <img src="../assets/images/objects/saturn.webp" width="558" height="221" alt="" aria-hidden="true">
+  <div class="underline"></div>
+  <p>Industrial Engineering student at Columbia, interested in product, AI, and operations.</p>
+  <img src="../assets/images/objects/coffee.webp" width="543" height="520" alt="" style="left: 684px; top: 65px; width: 174px; transform: rotate(-8deg)">
+  <img src="../assets/images/objects/laptop.webp" width="850" height="731" alt="" style="left: 775px; top: 215px; width: 340px; transform: rotate(4deg)">
+  <img src="../assets/images/objects/camera.webp" width="448" height="362" alt="" style="left: 655px; top: 405px; width: 192px; transform: rotate(-7deg)">
+  <img src="../assets/images/objects/pen.webp" width="679" height="728" alt="" style="left: 1014px; top: 58px; width: 139px; transform: rotate(8deg)">
+  <img src="../assets/images/objects/mail.webp" width="864" height="575" alt="" style="left: 982px; top: 445px; width: 171px; transform: rotate(-5deg)">
 </main></body>
 </html>

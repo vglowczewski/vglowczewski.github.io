@@ -259,16 +259,16 @@ a.hero-cutout { cursor: pointer; }
 .gallery-photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; filter: grayscale(var(--gallery-grayscale)); }
 .gallery-caption { margin-top: .8rem; color: var(--muted); font: 400 .8rem/1.4 var(--font-body); }
 /* Only a successful JS enhancement enables the entrance or conceals photos. */
-.gallery-entry-pending body, .gallery-entry-active { background: var(--paper); }
+.gallery-entry-pending body, .gallery-entry-active { background: var(--background); }
 .gallery-entry-pending #main, .gallery-entry-pending .site-footer { display: none; }
-.gallery-entry-active .site-header { position: relative; z-index: 41; background: var(--paper); }
-.gallery-entry { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; overflow: auto; padding: 8rem 1.25rem 3rem; background: var(--paper); opacity: 1; transition: opacity 220ms ease; }
+.gallery-entry-active .site-header { position: relative; z-index: 41; background: var(--background); }
+.gallery-entry { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; overflow: auto; padding: 8rem 1.25rem 3rem; background: var(--background); opacity: 1; transition: opacity 220ms ease; }
 .gallery-entry.is-leaving { opacity: 0; pointer-events: none; }
 .gallery-shutter { display: grid; justify-items: center; gap: 1.5rem; padding: 1.5rem; border: 0; color: var(--text); background: transparent; }
 .gallery-shutter img { width: clamp(150px, 26vw, 230px); height: auto; }
 .gallery-shutter span { font-size: .95rem; }
-.gallery-flash { position: fixed; z-index: 60; inset: 0; background: var(--paper); pointer-events: none; }
-.gallery-develop .gallery-photo { background: var(--paper); }
+.gallery-flash { position: fixed; z-index: 60; inset: 0; background: var(--background); pointer-events: none; }
+.gallery-develop .gallery-photo { background: var(--background); }
 .gallery-develop .gallery-photo img { opacity: 0; transition: opacity 1.5s ease; }
 .gallery-develop .gallery-photo.is-developed img { opacity: 1; }
 /* Progressive enhancement: content stays visible if scripts or observers fail. */
@@ -301,7 +301,6 @@ a.hero-cutout { cursor: pointer; }
 .orbit-moon:focus-visible { outline-color: var(--night-text); animation-play-state: paused; }
 .orbit-hint { position: relative; margin: .5rem 0 0; color: var(--night-muted); text-align: center; font: 400 .72rem/1.6 var(--font-body); }
 @keyframes moon-orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }
-.gallery-flash { background: #FFFFFF; }
 .gallery-lightbox { position: fixed; z-index: 100; inset: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: 44px minmax(0, 1fr); align-items: center; gap: .75rem; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); color: var(--night-text); background: rgba(11, 11, 11, .96); }
 .lightbox-close { grid-column: 3; grid-row: 1; }
 .lightbox-previous { grid-column: 1; grid-row: 2; }

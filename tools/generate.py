@@ -15,7 +15,8 @@ REQUIRED = {
     "problem", "approach", "outcome", "links", "images",
 }
 TAGS = {"Product", "Coded", "Case Study"}
-SOCIAL_IMAGE = "https://vglowczewski.github.io/assets/images/social-preview.png"
+SOCIAL_IMAGE = "https://vglowczewski.github.io/assets/social-card.png?v=2"
+SOCIAL_ALT = "Vanessa Glowczewski, Industrial Engineering student at Columbia, with grayscale laptop, camera, mail, pen, and coffee cutouts."
 
 
 def escape(value):
@@ -127,6 +128,20 @@ def figure(image, eager=False):
     )
 
 
+def favicon_links(prefix=""):
+    icons = [
+        ("icon", "favicon.ico", "image/x-icon", "16x16 32x32 48x48"),
+        ("icon", "favicon-32.png", "image/png", "32x32"),
+        ("apple-touch-icon", "apple-touch-icon.png", "image/png", "180x180"),
+        ("icon", "icon-192.png", "image/png", "192x192"),
+        ("icon", "icon-512.png", "image/png", "512x512"),
+    ]
+    return "\n  ".join(
+        f'<link rel="{rel}" href="{prefix}assets/{name}?v=2" type="{kind}" sizes="{sizes}">'
+        for rel, name, kind, sizes in icons
+    )
+
+
 def site_meta(site_url, path, include_preview=True):
     metadata = []
     if site_url:
@@ -138,7 +153,11 @@ def site_meta(site_url, path, include_preview=True):
     if include_preview:
         metadata.extend((
             f'<meta property="og:image" content="{escape(SOCIAL_IMAGE)}">',
+            '<meta property="og:image:width" content="1200">',
+            '<meta property="og:image:height" content="630">',
+            f'<meta property="og:image:alt" content="{escape(SOCIAL_ALT)}">',
             f'<meta name="twitter:image" content="{escape(SOCIAL_IMAGE)}">',
+            f'<meta name="twitter:image:alt" content="{escape(SOCIAL_ALT)}">',
             '<meta name="twitter:card" content="summary_large_image">',
         ))
     return "\n  ".join(metadata)
@@ -240,7 +259,8 @@ def generate(site_url=None):
             links="\n".join(links) or '<li>No public project links yet.</li>',
             year_fact=f'<div><dt class="label">Year</dt><dd>{escape(project["year"])}</dd></div>' if project["year"].strip() else "",
             project_note=f'<p class="note">{escape(project["note"])}</p>' if project.get("note") else "",
-            site_meta=site_meta(site_url, f'projects/{project["slug"]}.html', include_preview=False),
+            site_meta=site_meta(site_url, f'projects/{project["slug"]}.html'),
+            favicon_links=favicon_links("../"),
         )
         rendered = "\n".join(line.rstrip() for line in template.substitute(values).splitlines()) + "\n"
         (output / f'{project["slug"]}.html').write_text(rendered, encoding="utf-8", newline="\n")

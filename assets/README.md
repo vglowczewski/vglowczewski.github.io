@@ -9,8 +9,8 @@
 - `textures/` contains the subtle monochrome grain and slim film-strip divider.
 - Add only public, non-confidential project images. Update `data/projects.json` with dimensions and alt text, then regenerate project pages.
 - Keep project screenshots current using optimized WebP/AVIF files; update dimensions and alt text in `data/projects.json`, then regenerate.
-- `images/social-preview.png` is the shared 1200×630 social preview used by every page.
+- `social-card.png` is the shared 1200×630 social preview, linked with `?v=2` on every page.
 - `tools/social-preview.html` is the 1200×630 social-preview composition source.
-- `favicon.svg` is the editable monogram.
+- `favicon.ico` (16/32/48px), `favicon-32.png`, `apple-touch-icon.png` (180px), `icon-192.png`, and `icon-512.png` contain the simplified coffee cup and saucer on an off-white rounded tile. Regenerate with `tools/make_favicons.py`; the header wordmark is unchanged.
 
 Never put private information or credentials in this publicly served directory.

@@ -295,7 +295,7 @@ class SiteChecks(unittest.TestCase):
         self.assertIn("window.setTimeout(failOpen, 2000)", script)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         self.assertIn("transition: opacity 1.5s ease", css)
-        self.assertIn(".gallery-develop .gallery-photo { background: var(--paper); }", css)
+        self.assertIn(".gallery-develop .gallery-photo { background: var(--background); }", css)
         self.assertIn(".gallery-develop .gallery-photo.is-developed img { opacity: 1; }", css)
         self.assertIn("window.galleryExperience?.failOpen()", (ROOT / "js/gallery.js").read_text(encoding="utf-8"))
     def test_gallery_files_metadata_and_fallback(self):
@@ -734,8 +734,6 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 self.assertTrue(families and all(f.startswith(("Inter:", "Courier+Prime:")) for f in families), str(path))
                 if any(f.startswith("Courier+Prime:") for f in families):
                     self.assertEqual(path.name, "experience.html")
-        favicon = (ROOT / "assets/favicon.svg").read_text(encoding="utf-8")
-        self.assertNotIn("@font-face", favicon)
 
     def test_resume_is_not_publicly_downloadable(self):
         pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html"))
@@ -797,21 +795,76 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                     self.assertTrue(any(tag == "a" and attrs.get("href") == link["url"] and attrs.get("class") == "text-link" for tag, attrs in doc.elements))
             self.assertNotIn("TODO: This is a draft case study", page)
 
+    def test_gallery_theme_backgrounds(self):
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        expected = (
+            ".gallery-entry-pending body, .gallery-entry-active",
+            ".gallery-entry-active .site-header", ".gallery-entry",
+            ".gallery-flash", ".gallery-develop .gallery-photo",
+        )
+        for selector in expected:
+            rule = re.search(re.escape(selector) + r"\s*\{([^}]+)\}", css)[1]
+            self.assertIn("background: var(--background)", rule, selector)
+        for selector, rule in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            if "gallery" in selector and "lightbox" not in selector:
+                for value in re.findall(r"background(?:-color)?:\s*([^;]+)", rule):
+                    self.assertNotRegex(value, r"(?i)#fff(?:fff)?\b|\bwhite\b|var\(--(?:paper|cards)\)")
+        for name in ("gallery.html", "js/gallery.js", "js/gallery-experience.js", "js/lightbox.js"):
+            self.assertNotRegex((ROOT / name).read_text(encoding="utf-8"), r"(?i)#[f]{3}(?:[f]{3})?\b")
+
+    def test_coffee_favicons(self):
+        expected = {"favicon.ico": "16x16 32x32 48x48", "favicon-32.png": "32x32",
+                    "apple-touch-icon.png": "180x180", "icon-192.png": "192x192", "icon-512.png": "512x512"}
+        for name, sizes in expected.items():
+            content = (ROOT / "assets" / name).read_bytes()
+            if name.endswith(".png"):
+                self.assertEqual(content[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(struct.unpack(">II", content[16:24]), tuple(map(int, sizes.split("x"))))
+            else:
+                self.assertEqual(struct.unpack("<HHH", content[:6]), (0, 1, 3))
+                actual = [tuple(content[offset:offset+2]) for offset in range(6, 54, 16)]
+                self.assertEqual(actual, [(16, 16), (32, 32), (48, 48)])
+        self.assertFalse((ROOT / "assets" / ("favicon" + ".svg")).exists())
+        pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html")) + [ROOT / "templates/project.html"]
+        for page in pages:
+            source = page.read_text(encoding="utf-8").replace("$favicon_links", generate.favicon_links("../"))
+            links = [attrs for tag, attrs in Document(source).elements if tag == "link" and attrs.get("rel") in {"icon", "apple-touch-icon"}]
+            self.assertEqual(len(links), len(expected), page.name)
+            for name, sizes in expected.items():
+                link = [a for a in links if a.get("href", "").endswith(f"assets/{name}?v=2")]
+                self.assertEqual(len(link), 1, (page.name, name))
+                self.assertEqual(link[0]["sizes"], sizes)
+            self.assertRegex(source, r'<a class="wordmark"[^>]+>vg</a>')
+
     def test_shared_social_preview(self):
-        expected = "https://vglowczewski.github.io/assets/images/social-preview.png"
+        expected = "https://vglowczewski.github.io/assets/social-card.png?v=2"
         self.assertEqual(generate.SOCIAL_IMAGE, expected)
-        image = (ROOT / "assets/images/social-preview.png").read_bytes()
+        image = (ROOT / "assets/social-card.png").read_bytes()
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertEqual(struct.unpack(">II", image[16:24]), (1200, 630))
-        pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html"))
-        pages.append(ROOT / "templates/project.html")
+        self.assertLess(len(image), 1_000_000)
+        self.assertFalse((ROOT / "assets/images" / ("social-" + "preview.png")).exists())
+        source = (ROOT / "tools/social-preview.html").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r"(?i)<svg\b|data:image/svg")
+        self.assertIn("Georgia, serif", source)
+        self.assertIn("Inter, sans-serif", source)
+        self.assertEqual(plain_text(re.search(r"<h1>(.*?)</h1>", source)[1]).replace("\n", ""), "VanessaGlowczewski")
+        self.assertIn("Industrial Engineering student at Columbia, interested in product, AI, and operations.", source)
+        objects = [Path(a["src"]).stem for tag, a in Document(source).elements if tag == "img"]
+        self.assertCountEqual(objects, ["laptop", "camera", "mail", "pen", "coffee"])
+        pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html")) + [ROOT / "templates/project.html"]
         for page in pages:
-            elements = Document(page.read_text(encoding="utf-8")).elements
+            source = page.read_text(encoding="utf-8").replace("$site_meta", generate.site_meta(None, "projects/example.html"))
+            elements = Document(source).elements
             with self.subTest(page=page.name):
-                for key, name in (("property", "og:image"), ("name", "twitter:image")):
+                for key, name, value in (
+                    ("property", "og:image", expected), ("name", "twitter:image", expected),
+                    ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"),
+                    ("property", "og:image:alt", generate.SOCIAL_ALT),
+                    ("name", "twitter:card", "summary_large_image"),
+                ):
                     values = [attrs.get("content") for tag, attrs in elements if tag == "meta" and attrs.get(key) == name]
-                    self.assertEqual(values, [expected])
-                self.assertTrue(any(tag == "meta" and attrs.get("name") == "twitter:card" and attrs.get("content") == "summary_large_image" for tag, attrs in elements))
+                    self.assertEqual(values, [value])
 
     def test_project_images_are_durable_local_assets(self):
         signatures = {
