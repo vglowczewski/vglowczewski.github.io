@@ -18,7 +18,7 @@ async function chooseQuote() {
 
 function revealSections() {
   if (motion.matches || !("IntersectionObserver" in window)) return;
-  const sections = [...document.querySelectorAll(".home-page main > section:not(.hero)")];
+  const sections = [...document.querySelectorAll(".home-page main > section:not(.hero):not(.about-section)")];
   const revealAll = () => {
     sections.forEach(section => {
       section.classList.remove("reveal-pending");
