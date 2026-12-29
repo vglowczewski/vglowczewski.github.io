@@ -174,19 +174,9 @@ def load_quotes():
     return quotes
 
 
-def update_home_content(gallery, quotes):
+def update_home_content(quotes):
     path = ROOT / "index.html"
     content = path.read_text(encoding="utf-8")
-    travel = [photo for photo in gallery if photo["category"] == "travel"]
-    frames = []
-    for number, photo in enumerate(travel, start=1):
-        frames.append(
-            f'<a class="film-frame" href="gallery.html" aria-label="View {escape(photo["location"])} in the gallery">'
-            f'<figure><img src="assets/images/gallery/{escape(photo["file"])}" alt="{escape(photo["alt"])}" '
-            f'width="{photo["width"]}" height="{photo["height"]}" loading="lazy" decoding="async" draggable="false">'
-            f'<figcaption><span class="film-number">{number:02d}A</span><span>{escape(photo["location"])}</span>'
-            '</figcaption></figure></a>'
-        )
     quote = quotes[0]
     fallback = (
         '<blockquote class="literature-quote" data-literature-quote>'
@@ -194,14 +184,13 @@ def update_home_content(gallery, quotes):
         f'<span data-quote-author>{escape(quote["author"])}</span>, '
         f'<span data-quote-work>{escape(quote["work"])}</span></cite></blockquote>'
     )
-    for marker, markup in (("FILM_INDEX", "\n          ".join(frames)), ("QUOTE_FALLBACK", fallback)):
-        content, count = re.subn(
-            rf"<!-- {marker}_START -->.*?<!-- {marker}_END -->",
-            lambda _: f"<!-- {marker}_START -->{markup}<!-- {marker}_END -->",
-            content, flags=re.S,
-        )
-        if count != 1:
-            raise ValueError(f"index.html must contain one {marker} marker.")
+    content, count = re.subn(
+        r"<!-- QUOTE_FALLBACK_START -->.*?<!-- QUOTE_FALLBACK_END -->",
+        lambda _: f"<!-- QUOTE_FALLBACK_START -->{fallback}<!-- QUOTE_FALLBACK_END -->",
+        content, flags=re.S,
+    )
+    if count != 1:
+        raise ValueError("index.html must contain one QUOTE_FALLBACK marker.")
     path.write_text(content, encoding="utf-8", newline="\n")
 
 def update_receipt_total():
@@ -232,7 +221,7 @@ def generate(site_url=None):
     projects = load_projects()
     gallery = load_gallery()
     quotes = load_quotes()
-    update_home_content(gallery, quotes)
+    update_home_content(quotes)
     update_receipt_total()
     # Preserve the deployment URL on subsequent plain runs.
     if not site_url and (ROOT / "sitemap.xml").exists():

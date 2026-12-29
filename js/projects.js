@@ -32,9 +32,6 @@ function projectCard(project, index) {
     placeholder.setAttribute("aria-hidden", "true");
     thumb.append(placeholder);
   }
-  const frame = node("span", "frame-number", `${String(index + 1).padStart(2, "0")}A`);
-  frame.setAttribute("aria-hidden", "true");
-  thumb.append(frame);
   const info = node("div", "project-info");
   const meta = node("div", "project-meta");
   meta.append(node("span", "label", `PROJECT / ${String(index + 1).padStart(2, "0")}`));
