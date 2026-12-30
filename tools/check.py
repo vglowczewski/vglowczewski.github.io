@@ -26,7 +26,8 @@ from media import webp_info
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = {"#FFFFFF", "#F7F5F0", "#EFECE5", "#D9D5CC", "#0B0B0B", "#5E5E5E",
            "#7A1F2B", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#B8485A",
-           "#F5F5F4", "#E6E6E3", "#111111", "#6B6B6B", "#000000"}
+           "#F5F5F4", "#E6E6E3", "#111111", "#6B6B6B", "#000000",
+           "#0A0A0A", "#161616", "#F2F2F0", "#A0A0A0"}
 BROWSER_TARGET = None
 SOURCE_TYPES = {".html", ".js", ".json", ".css", ".svg"}
 COLOR_ATTRIBUTES = {"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"}
@@ -549,7 +550,16 @@ with tempfile.TemporaryDirectory() as temp:
         for result in results:
             self.assertEqual(result["failures"], [], result)
 
-    def test_quotes_without_old_film_or_orbit(self):
+    def test_rendered_moon_theme(self):
+        if not BROWSER_TARGET:
+            self.skipTest("Use --browser-target TARGET_ID for rendered moon/theme checks.")
+        from check_theme_browser import run_checks
+        results = run_checks(BROWSER_TARGET)
+        self.assertTrue(any(item.get("page") == "experience.html" for item in results))
+        for result in results:
+            self.assertEqual(result["failures"], [], result)
+
+    def test_quotes_without_old_film(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         quotes = generate.load_quotes()
         expected = [
@@ -560,12 +570,44 @@ with tempfile.TemporaryDirectory() as temp:
         ]
         self.assertEqual([(q["text"], q["author"], q["work"]) for q in quotes], expected)
         self.assertEqual(plain_text(re.search(r"<p data-quote-text>(.*?)</p>", home)[1]), expected[0][0])
-        self.assertNotRegex(home, r"FILM_INDEX_START|travel-film|data-theme-toggle|orbit-footer")
+        self.assertNotRegex(home, r"FILM_INDEX_START|travel-film")
         script = (ROOT / "js/home.js").read_text(encoding="utf-8")
         for behavior in ("Math.random()", "quotes.json", "motion.matches", "pointerType", "fine.matches"):
             self.assertIn(behavior, script)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertNotRegex(css, r"moon-orbit|mix-blend-mode: screen|var\(--night\)")
+        self.assertNotRegex(css, r"\.travel-film|\.film-viewport")
+
+    def test_moon_dark_mode(self):
+        home = (ROOT / "index.html").read_text(encoding="utf-8")
+        buttons = [a for t, a in Document(home).elements if t == "button" and "data-theme-toggle" in a]
+        self.assertEqual(len(buttons), 1)
+        self.assertEqual({key: buttons[0][key] for key in ("type", "aria-label", "aria-pressed", "aria-describedby")},
+                         {"type": "button", "aria-label": "Toggle dark mode", "aria-pressed": "false", "aria-describedby": "moon-hint"})
+        self.assertLess(home.index("</main>"), home.index('class="orbit-footer"'))
+        self.assertLess(home.index('class="orbit-footer"'), home.index('<footer class="site-footer">'))
+        for asset in ("saturn.webp", "moon.webp"):
+            self.assertIn(f'src="assets/images/objects/{asset}"', home)
+        self.assertIn('id="moon-hint" aria-live="polite">Tap the moon</p>', home)
+        script = (ROOT / "js/theme.js").read_text(encoding="utf-8")
+        self.assertIn('root.setAttribute("data-theme", "dark")', script)
+        self.assertIn('root.removeAttribute("data-theme")', script)
+        self.assertIn("Tap the moon to go back", script)
+        self.assertRegex(script, r"try\s*\{[^}]*localStorage\.setItem[^}]*\}\s*catch")
+        self.assertNotIn("prefers-color-scheme", script)
+        pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html")) + [ROOT / "templates/project.html"]
+        for page in pages:
+            text = page.read_text(encoding="utf-8")
+            self.assertEqual(text.count('class="orbit-footer"'), int(page.name == "index.html"), page.name)
+            init = re.findall(r"<script data-theme-init>(.*?)</script>", text, re.S)
+            self.assertEqual(len(init), 1, page.name)
+            self.assertRegex(init[0], r'try\s*\{[^}]*localStorage\.getItem\("portfolio-theme"\)[^}]*\}\s*catch')
+            self.assertNotIn("prefers-color-scheme", init[0])
+            self.assertLess(text.index("<script data-theme-init>"), text.index('rel="stylesheet"'), page.name)
+        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.orbit-moon:focus-visible\s*\{[^}]*outline: 2px solid var\(--night-text\)")
+        self.assertRegex(css, r"@media \(prefers-reduced-motion: reduce\)[\s\S]*\.orbit-moon\s*\{[^}]*animation: none")
+        self.assertIn('filter: drop-shadow(0 0 1px rgba(255,255,255,0.4))', css)
+        self.assertRegex(css, r'\[data-theme="dark"\] \.hero-object\[data-hero-file="laptop\.png"\] img')
 
     def test_lightbox_and_project_thumbnails(self):
         script = (ROOT / "js/lightbox.js").read_text(encoding="utf-8")
@@ -875,7 +917,9 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         for value in ('film-grain.svg', 'gradient(', 'film-strip.svg'):
             self.assertNotIn(value, css)
         self.assertIn("mix-blend-mode: multiply", css)
-        self.assertNotIn("mix-blend-mode: screen", css)
+        for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            if "mix-blend-mode: screen" in declarations:
+                self.assertIn(selector.strip(), {".orbit-saturn", ".orbit-moon"})
         self.assertIn('pointer-events: none', css)
         for match in re.finditer(r'url\(["\']?([^)"\']+)["\']?\)', css):
             url = match[1]
@@ -1016,20 +1060,24 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         def palette(selector):
             block = re.search(re.escape(selector) + r"\s*\{(.*?)\}", css, re.S)[1]
-            return dict(re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6});", block))
+            return {k: v for k, v in re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6});", block)
+                    if k in {"bg", "surface", "border", "text", "muted"}}
         light = palette(":root")
         self.assertEqual(light, {"bg": "#FFFFFF", "surface": "#F5F5F4", "border": "#E6E6E3",
                                  "text": "#111111", "muted": "#6B6B6B"})
-        self.assertNotIn('[data-theme="dark"]', css)
+        dark = palette('[data-theme="dark"]')
+        self.assertEqual(dark, {"bg": "#0A0A0A", "surface": "#161616", "border": "#2A2A2A",
+                                "text": "#F2F2F0", "muted": "#A0A0A0"})
         def luminance(color):
             channels = [int(color[i:i+2],16)/255 for i in (1,3,5)]
             return sum((c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)*w for c,w in zip(channels,(.2126,.7152,.0722)))
         def contrast(a, b):
             a, b = luminance(a), luminance(b)
             return (max(a,b)+.05)/(min(a,b)+.05)
-        for background in ("bg", "surface"):
-            for foreground in ("text", "muted"):
-                self.assertGreaterEqual(contrast(light[foreground], light[background]), 4.5, (foreground, background))
+        for theme in (light, dark):
+            for background in ("bg", "surface"):
+                for foreground in ("text", "muted"):
+                    self.assertGreaterEqual(contrast(theme[foreground], theme[background]), 4.5, (foreground, background))
 
     def test_theme_typography_and_shared_copy(self):
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
@@ -1037,7 +1085,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertIn('--font-body: "Inter", sans-serif;', css)
         self.assertIn('--font-mono: "Courier Prime", monospace;', css)
         self.assertIn("font-variant-emoji: text", css)
-        self.assertNotIn('[data-theme="dark"]', css)
+        self.assertIn('[data-theme="dark"]', css)
         self.assertIn('font: 400 .8rem/1.4 var(--font-body)', css)
         for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
             if "var(--font-mono)" in declarations:
@@ -1054,7 +1102,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             self.assertEqual(plain_text(footer), "Want to connect? Let's chat.")
             elements = Document(text).elements
             self.assertTrue(any(t == "meta" and a.get("name") == "theme-color" and a.get("content") == "#FFFFFF" for t, a in elements))
-            self.assertFalse(any(t == "script" and a.get("src", "").endswith("js/theme.js") for t, a in elements))
+            self.assertTrue(any(t == "script" and a.get("src", "").endswith("js/theme.js") and "defer" in a for t, a in elements))
             for heading in re.findall(r"<h[12]\b.*?</h[12]>", text, re.S):
                 self.assertNotRegex(heading, r"/(?:stamp|calculator)\.")
         for path in source_files():

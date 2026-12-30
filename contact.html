@@ -20,6 +20,14 @@
   <meta name="twitter:card" content="summary_large_image">
   <!-- SITE_META_END -->
   <meta name="theme-color" content="#FFFFFF">
+  <script data-theme-init>
+    try {
+      if (localStorage.getItem("portfolio-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      else document.documentElement.removeAttribute("data-theme");
+      document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "dark" ? "#0A0A0A" : "#FFFFFF";
+    } catch {}
+  </script>
+  <script src="js/theme.js" defer></script>
   <link rel="icon" href="assets/favicon.ico?v=2" type="image/x-icon" sizes="16x16 32x32 48x48">
   <link rel="icon" href="assets/favicon-32.png?v=2" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" type="image/png" sizes="180x180">

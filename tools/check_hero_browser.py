@@ -47,7 +47,7 @@ LAYOUT = r"""
       check(d.documentElement.scrollWidth <= width, 'page overflows');
       const font = w.getComputedStyle(title);
       check(font.fontWeight === '800' && font.textTransform === 'uppercase', 'incorrect name typography');
-      check(font.fontFamily.includes('Inter') && font.color === 'rgb(17, 17, 17)', 'incorrect name font/color');
+      check(font.fontFamily.includes('Inter') && font.color === (d.documentElement.dataset.theme==='dark'?'rgb(242, 242, 240)':'rgb(17, 17, 17)'), 'incorrect name font/color');
       check(Math.abs(copy.left + copy.width/2 - area.width/2) < 1, 'text not horizontally centered');
       if(width>=700)check(Math.abs(copy.top + copy.height/2 - area.top - area.height*.5) < 1, 'text not vertically centered');
       if(width===1440&&height===880) {
@@ -151,7 +151,6 @@ SWEEP = r"""
     await loaded;const d=f.contentDocument,w=f.contentWindow;
     await d.fonts.ready;
     const title=d.querySelector('#hero-title'),sizes=[225,190,160,220,80,118];
-    let originalFontClear=true;
     const intersects=(a,b)=>a.left<b.right-.1&&a.right>b.left+.1&&a.top<b.bottom-.1&&a.bottom>b.top+.1;
     for(const height of [600,880]) {
     f.style.height=height+'px';
@@ -165,14 +164,9 @@ SWEEP = r"""
           failures.push(width+'x'+height+': width scaling '+node.dataset.heroFile);
         if(intersects(name,image.getBoundingClientRect()))failures.push(width+'x'+height+': name overlaps '+node.dataset.heroFile);
       });
-      title.style.fontSize='clamp(1.7rem, 6.111111vw, 5.5rem)';
-      const original=title.getBoundingClientRect();
-      if(nodes.some(node=>!node.hidden&&intersects(original,(node.matches('img')?node:node.querySelector('img')).getBoundingClientRect())))
-        originalFontClear=false;
-      title.style.fontSize='';
     }
     }
-    return [{mode:'every integer width 1000 through 1440',widths:441,heights:[600,880],original_font_clear:originalFontClear,failures}];
+    return [{mode:'every integer width 1000 through 1440',widths:441,heights:[600,880],failures}];
   }finally{
     f.remove();
     if(saved===null)sessionStorage.removeItem('hero-intro-seen');else sessionStorage.setItem('hero-intro-seen',saved);

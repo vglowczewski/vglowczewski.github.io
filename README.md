@@ -38,7 +38,7 @@ python tools/check.py
 
 `check.py` validates content and navigation, image metadata, generated content, theme contrast, and interaction safeguards. It also fails on emoji-presentation characters, variation selectors, text UI icons (including escaped forms), and colors outside the site palette (including SVGs). Normal copy punctuation and copyright text remain valid.
 
-For optional rendered hero checks, open the local preview in Factory's browser, find its target ID with `agent-browser tab list --json`, then run `py tools/check.py --browser-target TARGET_ID`. This checks the two-line name's fit, shared serif font, theme colors, and reduced-motion state at responsive widths.
+For optional rendered hero and theme checks, open the local preview in Factory's browser, find its target ID with `agent-browser tab list --json`, then run `py tools/check.py --browser-target TARGET_ID`. This checks responsive hero geometry, typing, dragging, reduced motion, site colors, saved preferences, blocked storage, and keyboard theme controls.
 
 Contact links are defined in the `CONTACT` object in `js/site.js`. The HTML fallback links need to be updated to match.
 
@@ -85,7 +85,7 @@ Run `tools/.venv/Scripts/python.exe tools/make_favicons.py` to regenerate the co
 
 - Typography: Georgia headings (including the uppercase hero name), Inter body and labels, and Courier Prime only inside the Experience receipt.
 - The hero is visible on mobile and desktop. Labeled objects link to Projects, Gallery, Experience, and Contact; coffee is decorative. Dragging suppresses navigation, while a normal click follows the link. Focused links support arrow keys, Shift for larger steps, and Home/Escape to reset.
-- The default light theme uses `#F7F5F0` and `#0B0B0B`. The moon in the always-dark home orbit band toggles the dark theme and stores it under `portfolio-theme`. Blocked storage still allows the toggle to work for the current page.
+- Light (`#FFFFFF` and `#111111`) is the default regardless of OS settings. The moon in the always-dark, home-only band above the footer toggles the site theme and saves it under `portfolio-theme`. Each page applies the saved choice inline before styles load. Blocked storage still permits toggling the current page. The Experience receipt remains light paper in both themes.
 - The travel film loops slowly, pauses on hover/focus, supports mouse dragging and native touch scrolling, and links to the gallery. Reduced motion makes it a static horizontal strip. Name reveals, cutout tossing, steam, scroll reveals, stars, receipt printing, gallery development, and the moon orbit also respect reduced motion.
 - `tools/design-review.html` is a local-only type and artwork sheet (git-ignored). View it at `/tools/design-review.html` on the preview server.
 

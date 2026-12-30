@@ -11,6 +11,14 @@
   <meta property="og:description" content="$summary">
   $site_meta
   <meta name="theme-color" content="#FFFFFF">
+  <script data-theme-init>
+    try {
+      if (localStorage.getItem("portfolio-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      else document.documentElement.removeAttribute("data-theme");
+      document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.theme === "dark" ? "#0A0A0A" : "#FFFFFF";
+    } catch {}
+  </script>
+  <script src="../js/theme.js" defer></script>
   $favicon_links
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
