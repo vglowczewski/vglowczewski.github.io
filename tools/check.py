@@ -25,7 +25,8 @@ from media import webp_info
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = {"#FFFFFF", "#F7F5F0", "#EFECE5", "#D9D5CC", "#0B0B0B", "#5E5E5E",
-           "#7A1F2B", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#B8485A"}
+           "#7A1F2B", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#B8485A",
+           "#F5F5F4", "#E6E6E3", "#111111", "#6B6B6B", "#000000"}
 BROWSER_TARGET = None
 SOURCE_TYPES = {".html", ".js", ".json", ".css", ".svg"}
 COLOR_ATTRIBUTES = {"fill", "stroke", "color", "stop-color", "flood-color", "lighting-color"}
@@ -234,59 +235,28 @@ class SiteChecks(unittest.TestCase):
                          crest["points"][highest])
         self.assertIn("tools/scene-assets-preview.png", (ROOT / ".gitignore").read_text())
 
-    def test_draggable_hero(self):
+    def test_static_hero(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
-        art = re.search(r'<div class="hero-art".*?(?=\s*<div class="hero-bottom")', home, re.S)[0]
-        doc = Document(art)
-        self.assertEqual(doc.errors, [])
-        self.assertEqual(doc.elements[0][1]["role"], "group")
-        self.assertEqual([a["src"].split("/")[-1] for t, a in doc.elements if t == "img"],
-                         ["coffee.webp", "laptop.webp", "camera.webp", "pen.webp", "mail.webp"])
-        links = [a for t, a in doc.elements if t == "a"]
-        self.assertEqual([a["href"] for a in links],
-                         ["projects.html", "gallery.html", "experience.html", "contact.html"])
-        self.assertTrue(all(a.get("aria-label") and a.get("aria-describedby") == "hero-drag-help" for a in links))
-        self.assertEqual(re.findall(r'<span class="cutout-label">(.*?)</span>', art),
-                         ["Projects", "Gallery", "Experience", "Contact"])
-        coffee = next(a for t, a in doc.elements if a.get("class") == "hero-cutout hero-coffee")
-        self.assertEqual(coffee["aria-hidden"], "true")
-        self.assertNotIn("tabindex", coffee)
-        self.assertNotIn("calculator", art)
-        self.assertNotRegex(art, r"saturn|moon|orbit")
+        hero = re.search(r'<section class="hero".*?</section>', home, re.S)[0]
+        self.assertNotRegex(hero, r"hero-art|hero-bottom|hero-cutout|hero-drag-help|saturn|moon|orbit")
+        self.assertIn('src="js/hero-objects.js" defer', home)
+        self.assertIn('<p class="hero-hint">click an object to explore</p>', home)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertNotRegex(css, r"\.hero-art\s*\{[^}]*display:\s*none")
-        self.assertIn("min-width: 44px; min-height: 44px", css)
         self.assertNotIn(".hero h1::after", css)
-        self.assertIn("animation: desk-toss 650ms", css)
-        self.assertIn("animation: coffee-steam 9s", css)
-        rotations = [int(n) for n in re.findall(r"--rotation: (-?\d+)deg", css)]
-        self.assertEqual(len(rotations), 5)
-        self.assertTrue(all(2 <= abs(n) <= 8 for n in rotations))
-        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
-        self.assertIn("animation: none !important", reduced)
-        script = (ROOT / "js/hero.js").read_text(encoding="utf-8")
-        for behavior in ("pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture",
-                         "setPointerCapture", "releasePointerCapture", "keydown", "ArrowLeft", "ArrowRight",
-                         "Escape", "suppressedClicks", "event.preventDefault()", "Math.hypot"):
-            self.assertIn(behavior, script)
-        self.assertNotIn("desktop.matches", script)
+        self.assertNotRegex(css, r"desk-toss|coffee-steam|hero-name-rise|--drag-[xy]")
+        script = (ROOT / "js/hero-objects.js").read_text(encoding="utf-8")
+        self.assertNotRegex(script, r"pointerdown|pointermove|requestAnimationFrame|setInterval")
 
     def test_hero_name(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         heading = re.search(r'<h1 id="hero-title"[^>]*>(.*?)</h1>', home)[1]
-        self.assertEqual(plain_text(heading), "Vanessa Glowczewski")
-        self.assertIn('aria-label="Vanessa Glowczewski"', home)
-        self.assertEqual(home.count('class="hero-name-mask"'), 2)
+        self.assertEqual(plain_text(heading), "Vanessa")
+        self.assertNotIn("hero-name-mask", home)
         decorative = [a for t, a in Document(heading).elements if t == "svg"]
         self.assertEqual(decorative, [])
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        frames = re.search(r"@keyframes hero-name-rise\s*\{((?:[^{}]|\{[^{}]*\})*)\}", css)[1]
-        self.assertTrue(set(re.findall(r"([\w-]+)\s*:", frames)) <= {"opacity", "transform"})
-        self.assertIn("600 clamp(2.25rem, 5vw, 4.25rem)/.95 var(--font-display)", css)
-        self.assertIn("letter-spacing: -.01em; text-transform: uppercase", css)
-        self.assertIn("animation-delay: 120ms", css)
-        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
-        self.assertIn(".hero-name-line { transform: none; }", reduced)
+        self.assertIn("800 clamp(2.5rem, 7vw, 5.5rem)/1.05 var(--font-body)", css)
+        self.assertIn("letter-spacing: -.02em; text-transform: uppercase", css)
 
     def test_about_scene(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -334,7 +304,6 @@ class SiteChecks(unittest.TestCase):
         self.assertIn("filter: blur(2px)", shadow)
         self.assertRegex(css, r"\.scene-glove-shadow::before[^}]*mask-image: url\([^)]*glove\.png")
         self.assertIn("brightness(.944) sepia(.08)", css)
-        self.assertIn("brightness(.91) sepia(.12)", css)
         self.assertIn('mask-image: url("../assets/images/objects/hill-edge-mask.svg")', css)
         self.assertNotRegex(css, r"\.scene-hill\s*\{[^}]*mix-blend-mode")
         mask = ET.parse(ROOT / "assets/images/objects/hill-edge-mask.svg").getroot()
@@ -365,7 +334,7 @@ class SiteChecks(unittest.TestCase):
         for result in results:
             self.assertEqual(result["failures"], [], result)
 
-    def test_quotes_film_and_night_band(self):
+    def test_quotes_without_old_film_or_orbit(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         quotes = generate.load_quotes()
         expected = [
@@ -376,34 +345,12 @@ class SiteChecks(unittest.TestCase):
         ]
         self.assertEqual([(q["text"], q["author"], q["work"]) for q in quotes], expected)
         self.assertEqual(plain_text(re.search(r"<p data-quote-text>(.*?)</p>", home)[1]), expected[0][0])
-        film = home.split("<!-- FILM_INDEX_START -->")[1].split("<!-- FILM_INDEX_END -->")[0]
-        photos = [p for p in generate.load_gallery() if p["category"] == "travel"]
-        doc = Document(film)
-        links = [a for t, a in doc.elements if t == "a"]
-        images = [a for t, a in doc.elements if t == "img"]
-        self.assertEqual(len(links), len(photos))
-        self.assertTrue(all(link["href"] == "gallery.html" for link in links))
-        self.assertEqual([a["src"].split("/")[-1] for a in images], [p["file"] for p in photos])
-        self.assertEqual(re.findall(r'<span class="film-number">(.*?)</span>', film),
-                         [f"{i:02d}A" for i in range(1, len(photos) + 1)])
-        for photo in photos:
-            self.assertIn(generate.escape(photo["location"]), film)
-        self.assertLess(home.index('id="off-the-clock"'), home.index('class="travel-film"'))
-        self.assertLess(home.index('class="travel-film"'), home.index('id="get-in-touch"'))
-        moon = next(a for t, a in Document(home).elements if "data-theme-toggle" in a)
-        self.assertEqual(moon["aria-pressed"], "false")
-        self.assertEqual(moon["aria-label"], "Dark theme")
-        self.assertIn("Tap the moon", home)
-        self.assertLess(home.index('class="orbit-footer"'), home.index('class="site-footer"'))
+        self.assertNotRegex(home, r"FILM_INDEX_START|travel-film|data-theme-toggle|orbit-footer")
         script = (ROOT / "js/home.js").read_text(encoding="utf-8")
-        for behavior in ("Math.random()", "quotes.json", "pointerenter", "focusin", "pointerdown",
-                         "requestAnimationFrame", "motion.matches", "cloneNode", "pointerType", "fine.matches"):
+        for behavior in ("Math.random()", "quotes.json", "motion.matches", "pointerType", "fine.matches"):
             self.assertIn(behavior, script)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertIn("animation: moon-orbit 40s linear infinite", css)
-        self.assertIn("mix-blend-mode: screen", css)
-        self.assertIn("ellipse(43% 34% at 50% 50%)", css)
-        self.assertIn("background: var(--night)", css)
+        self.assertNotRegex(css, r"moon-orbit|mix-blend-mode: screen|var\(--night\)")
 
     def test_lightbox_and_project_thumbnails(self):
         script = (ROOT / "js/lightbox.js").read_text(encoding="utf-8")
@@ -415,10 +362,9 @@ class SiteChecks(unittest.TestCase):
         self.assertIn("initLightbox(grid)", (ROOT / "js/gallery.js").read_text(encoding="utf-8"))
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         self.assertRegex(css, r"\.project-thumb > img\s*\{[^}]*object-fit: contain")
-        self.assertRegex(css, r"\.project-card\s*\{[^}]*border: 1px solid var\(--night\)[^}]*background: var\(--cards\)")
-        self.assertIn("box-shadow: 4px 4px 0 var(--accent)", css)
-        self.assertIn(".project-card:hover .project-thumb > img", css)
-        self.assertIn("filter: grayscale(0)", css)
+        self.assertRegex(css, r"\.project-card\s*\{[^}]*border: 0[^}]*border-radius: 14px[^}]*background: var\(--surface\)")
+        self.assertIn("box-shadow: 0 8px 24px rgba(17, 17, 17, .08)", css)
+        self.assertNotRegex(css, r"\.project-thumb > img\s*\{[^}]*filter:")
         self.assertIn("width: 44px; height: 44px", css)
         self.assertIn('class", "ui-icon"', (ROOT / "js/icons.js").read_text(encoding="utf-8"))
 
@@ -710,10 +656,10 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertTrue(pictograph_errors("&#xFE0F;"))
         self.assertTrue(pictograph_errors(r"\uFE0F"))
         for color in ("#808080", "#123", "#12345678", "gray", "white", "#FF0000", "#FAF9F6",
-                      "rgb(0 0 0 / .2)", "hsl(0 0% 50%)", "color(srgb 0 0 0)"):
+                      "rgb(1 2 3 / .2)", "hsl(0 0% 50%)", "color(srgb 0 0 0)"):
             self.assertTrue(css_palette_errors(f".example {{ background: {color}; }}"), color)
             self.assertTrue(svg_palette_errors(f'<svg xmlns="http://www.w3.org/2000/svg"><path fill="{color}"/></svg>'), color)
-        for color in ("#FFFFFF", "#fff", "rgba(255,255,255,.15)", "#f7f5f0", "#7A1F2B", "#B8485A", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#EFECE5", "#D9D5CC22", "#5E5E5E", "rgba(247,245,240,.15)",
+        for color in ("#FFFFFF", "#fff", "rgba(255,255,255,.15)", "#f7f5f0", "#7A1F2B", "#B8485A", "#121212", "#1A1A1A", "#2A2A2A", "#F2EEE6", "#BDB8AE", "#EFECE5", "#D9D5CC22", "#5E5E5E", "rgba(247,245,240,.15)", "#F5F5F4", "#E6E6E3", "#111111", "#6B6B6B", "rgba(0,0,0,.12)",
                       "rgb(11 11 11 / 25%)", "transparent", "#F7F5F0 !important"):
             self.assertFalse(color_errors(color), color)
         self.assertTrue(css_palette_errors(".example { --bad: pink; color: var(--bad); }"))
@@ -758,7 +704,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         for value in ('film-grain.svg', 'gradient(', 'film-strip.svg'):
             self.assertNotIn(value, css)
         self.assertIn("mix-blend-mode: multiply", css)
-        self.assertIn("mix-blend-mode: screen", css)
+        self.assertNotIn("mix-blend-mode: screen", css)
         self.assertIn('pointer-events: none', css)
         for match in re.finditer(r'url\(["\']?([^)"\']+)["\']?\)', css):
             url = match[1]
@@ -778,8 +724,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertEqual(re.findall(r"<section[^>]*aria-labelledby=\"([^\"]+)\"", home), [
             "hero-title", "about-title", "work-title", "off-clock-title", "contact-strip-title",
         ])
-        for rail in ("About / 01", "Projects / 02", "INTERESTS / 03", "Contact / 04"):
-            self.assertIn(rail, home)
+        self.assertNotIn('class="section-rail"', home)
         about = re.search(r'<div class="about-copy">(.*?)</div>', home, re.S)[1]
         self.assertEqual([plain_text(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", about, re.S)], [
             "I'm an Industrial Engineering student at Columbia University in New York, with a minor in Economics and AI. My coursework focuses on data analytics, stochastics, and optimization, which I'm interested in applying to products and operations.",
@@ -902,42 +847,28 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             block = re.search(re.escape(selector) + r"\s*\{(.*?)\}", css, re.S)[1]
             return dict(re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6});", block))
         light = palette(":root")
-        dark = {**light, **palette(':root[data-theme="dark"]')}
-        expected_light = {"background": "#F7F5F0", "surface": "#EFECE5", "cards": "#FFFFFF",
-                          "text": "#0B0B0B", "muted": "#5E5E5E", "accent": "#7A1F2B"}
-        expected_dark = {"background": "#0B0B0B", "surface": "#121212", "cards": "#1A1A1A",
-                         "line": "#2A2A2A", "text": "#F2EEE6", "muted": "#BDB8AE", "accent": "#B8485A"}
-        for actual, expected in ((light, expected_light), (dark, expected_dark)):
-            self.assertEqual({key: actual[key] for key in expected}, expected)
+        self.assertEqual(light, {"bg": "#FFFFFF", "surface": "#F5F5F4", "border": "#E6E6E3",
+                                 "text": "#111111", "muted": "#6B6B6B"})
+        self.assertNotIn('[data-theme="dark"]', css)
         def luminance(color):
             channels = [int(color[i:i+2],16)/255 for i in (1,3,5)]
             return sum((c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)*w for c,w in zip(channels,(.2126,.7152,.0722)))
         def contrast(a, b):
             a, b = luminance(a), luminance(b)
             return (max(a,b)+.05)/(min(a,b)+.05)
-        for theme in (light, dark):
-            for background in ("background", "surface", "cards", "paper", "receipt-paper"):
-                for foreground in ("text", "muted"):
-                    self.assertGreaterEqual(contrast(theme[foreground], theme[background]), 4.5, (foreground, background))
-            self.assertGreaterEqual(contrast(theme["on-accent"], theme["accent"]), 4.5)
-            self.assertGreaterEqual(contrast(theme["night-text"], theme["night"]), 4.5)
-        # The dark accent is a decorative underline rather than low-contrast link text.
-        self.assertIn(':root[data-theme="dark"] a:hover { color: var(--text);', css)
+        for background in ("bg", "surface"):
+            for foreground in ("text", "muted"):
+                self.assertGreaterEqual(contrast(light[foreground], light[background]), 4.5, (foreground, background))
 
     def test_theme_typography_and_shared_copy(self):
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertIn('--font-display: Georgia, serif;', css)
+        self.assertIn('--font-display: var(--font-body);', css)
         self.assertIn('--font-body: "Inter", sans-serif;', css)
         self.assertIn('--font-mono: "Courier Prime", monospace;', css)
         self.assertIn("font-variant-emoji: text", css)
-        self.assertIn(':root[data-theme="dark"] .hero-cutout img,', css)
-        self.assertIn('.gallery-shutter img { filter: grayscale(1) invert(1); }', css)
+        self.assertNotIn('[data-theme="dark"]', css)
         self.assertIn('font: 400 .8rem/1.4 var(--font-body)', css)
         self.assertIn('--gallery-grayscale: 0;', css)
-        theme = (ROOT / "js/theme.js").read_text(encoding="utf-8")
-        for behavior in ('let theme = "light"', "localStorage.getItem", "localStorage.setItem", "catch",
-                         "aria-pressed", "dataset.theme", "storage"):
-            self.assertIn(behavior, theme)
         for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
             if "var(--font-mono)" in declarations:
                 self.assertIn(".receipt", selector)
@@ -952,8 +883,8 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             footer = re.search(r'<div class="footer-main">(.*?)</div></div>', text, re.S)[1]
             self.assertEqual(plain_text(footer), "Want to connect? Let's chat.")
             elements = Document(text).elements
-            self.assertTrue(any(t == "meta" and a.get("name") == "theme-color" and a.get("content") == "#F7F5F0" for t, a in elements))
-            self.assertTrue(any(t == "script" and a.get("src", "").endswith("js/theme.js") and "defer" not in a for t, a in elements))
+            self.assertTrue(any(t == "meta" and a.get("name") == "theme-color" and a.get("content") == "#FFFFFF" for t, a in elements))
+            self.assertFalse(any(t == "script" and a.get("src", "").endswith("js/theme.js") for t, a in elements))
             for heading in re.findall(r"<h[12]\b.*?</h[12]>", text, re.S):
                 self.assertNotRegex(heading, r"/(?:stamp|calculator)\.")
         for path in source_files():
@@ -961,7 +892,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 families = re.findall(r"[?&]family=([^&]+)", html.unescape(url))
                 self.assertTrue(families and all(f.startswith(("Inter:", "Courier+Prime:")) for f in families), str(path))
                 if any(f.startswith("Courier+Prime:") for f in families):
-                    self.assertEqual(path.name, "experience.html")
+                    self.assertIn(path.name, {"experience.html", "gallery.html"})
 
     def test_resume_is_not_publicly_downloadable(self):
         pages = list(ROOT.glob("*.html")) + list((ROOT / "projects").glob("*.html"))
@@ -1066,7 +997,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 link = [a for a in links if a.get("href", "").endswith(f"assets/{name}?v=2")]
                 self.assertEqual(len(link), 1, (page.name, name))
                 self.assertEqual(link[0]["sizes"], sizes)
-            self.assertRegex(source, r'<a class="wordmark"[^>]+>vg</a>')
+            self.assertRegex(source, r'<a class="wordmark"[^>]+>Vanessa Glowczewski</a>')
 
     def test_shared_social_preview(self):
         expected = "https://vglowczewski.github.io/assets/social-card.png?v=2"
@@ -1078,7 +1009,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertFalse((ROOT / "assets/images" / ("social-" + "preview.png")).exists())
         source = (ROOT / "tools/social-preview.html").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"(?i)<svg\b|data:image/svg")
-        self.assertIn("Georgia, serif", source)
+        self.assertNotIn("Georgia, serif", source)
         self.assertIn("Inter, sans-serif", source)
         self.assertEqual(plain_text(re.search(r"<h1>(.*?)</h1>", source)[1]).replace("\n", ""), "VanessaGlowczewski")
         self.assertIn("Industrial Engineering student at Columbia, interested in product, AI, and operations.", source)

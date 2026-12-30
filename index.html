@@ -27,10 +27,10 @@
   <link rel="icon" href="assets/icon-512.png?v=2" type="image/png" sizes="512x512">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/site.js" defer></script>
-  <script src="js/hero.js" defer></script>
+  <script src="js/hero-objects.js" defer></script>
   <script src="js/about-scene.js" defer></script>
   <script src="js/home.js" type="module"></script>
 </head>
@@ -46,40 +46,12 @@
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero-inner">
-        <div class="hero-copy">
-          <h1 id="hero-title" aria-label="Vanessa Glowczewski"><span class="hero-name-mask"><span class="hero-name-line">Vanessa</span></span> <span class="hero-name-mask"><span class="hero-name-line">Glowczewski</span></span></h1>
-          <p class="hero-position">Industrial Engineering student at Columbia, interested in product, AI, and operations.</p>
-          <div class="button-row">
-            <a class="button button-primary" href="projects.html">Explore my projects <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
-            <a class="button button-subtle" href="contact.html">Contact <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
-          </div>
-        </div>
-        <div class="hero-art" role="group" aria-label="Desk objects, links you can drag to rearrange">
-          <p id="hero-drag-help" class="sr-only">Click an object to visit its page, or drag to rearrange. Use arrow keys to move a focused object, Shift for larger steps, and Home or Escape to reset it.</p>
-          <div class="hero-cutout hero-coffee" data-drag-cutout aria-hidden="true">
-            <div class="cutout-drop"><div class="cutout-visual">
-              <svg class="coffee-steam" viewBox="0 0 80 100" fill="none" stroke="currentColor" aria-hidden="true" focusable="false"><path d="M37 95C5 65 64 53 34 8"/><path d="M55 90C27 61 74 40 52 3"/></svg>
-              <img src="assets/images/objects/coffee.webp" width="543" height="520" alt="" aria-hidden="true" draggable="false">
-            </div></div>
-          </div>
-          <a class="hero-cutout hero-laptop" href="projects.html" aria-label="Projects, laptop" aria-describedby="hero-drag-help" data-drag-cutout>
-            <span class="cutout-drop"><span class="cutout-visual"><img src="assets/images/objects/laptop.webp" width="850" height="731" alt="" aria-hidden="true" draggable="false"></span><span class="cutout-label">Projects</span></span>
-          </a>
-          <a class="hero-cutout hero-camera" href="gallery.html" aria-label="Gallery, camera" aria-describedby="hero-drag-help" data-drag-cutout>
-            <span class="cutout-drop"><span class="cutout-visual"><img src="assets/images/objects/camera.webp" width="448" height="362" alt="" aria-hidden="true" draggable="false"></span><span class="cutout-label">Gallery</span></span>
-          </a>
-          <a class="hero-cutout hero-pen" href="experience.html" aria-label="Experience, pen" aria-describedby="hero-drag-help" data-drag-cutout>
-            <span class="cutout-drop"><span class="cutout-visual"><img src="assets/images/objects/pen.webp" width="679" height="728" alt="" aria-hidden="true" draggable="false"></span><span class="cutout-label">Experience</span></span>
-          </a>
-          <a class="hero-cutout hero-mail" href="contact.html" aria-label="Contact, mail" aria-describedby="hero-drag-help" data-drag-cutout>
-            <span class="cutout-drop"><span class="cutout-visual"><img src="assets/images/objects/mail.webp" width="864" height="575" alt="" aria-hidden="true" draggable="false"></span><span class="cutout-label">Contact</span></span>
-          </a>
-        </div>
-
-        <div class="hero-bottom"><a href="#selected-work">A few things I’ve worked on <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></a></div>
+      <div class="hero-copy">
+        <h1 id="hero-title">Vanessa</h1>
+        <p class="hero-position">Industrial Engineering student at Columbia, interested in product, AI, and operations.</p>
       </div>
     </section>
+    <p class="hero-hint">click an object to explore</p>
     <section class="container section-shell about-section" id="about-me" aria-labelledby="about-title">
       <div class="about-runway">
         <div class="about-pin">

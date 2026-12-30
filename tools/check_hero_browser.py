@@ -8,9 +8,9 @@ from browser_cdp import Browser
 LAYOUT = r"""
 (async () => {
   const results = [];
-  for (const width of [1440, 1024, 768, 640, 390, 320]) {
+  for (const [width, height] of [[1280,720], [1440,900], [1024,768], [768,1024], [390,844], [320,568], [1280,600]]) {
     const frame = document.createElement('iframe');
-    frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:1200px;border:0;opacity:0;pointer-events:none`;
+    frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none`;
     const loaded = new Promise((resolve, reject) => {
       frame.onload = resolve;
       frame.onerror = reject;
@@ -20,39 +20,52 @@ LAYOUT = r"""
     try {
       await loaded;
       const d = frame.contentDocument, w = frame.contentWindow;
-      d.getAnimations().forEach(a => {
-        if (a.effect.getTiming().iterations !== Infinity) a.finish();
-      });
+      await Promise.race([d.fonts.ready, new Promise(resolve => setTimeout(resolve,1500))]);
       const reduced = w.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      for (const theme of ['light', 'dark']) {
-        d.documentElement.dataset.theme = theme;
-        const failures = [];
-        const title = d.querySelector('#hero-title');
-        const copyBox = d.querySelector('.hero-copy').getBoundingClientRect();
-        if (title.textContent.trim().replace(/\s+/g,' ') !== 'Vanessa Glowczewski')
-          failures.push('h1 source text changed');
-        if (title.getAttribute('aria-label') !== 'Vanessa Glowczewski')
-          failures.push('accessible name changed');
-        const lines = [...d.querySelectorAll('.hero-name-line')];
-        if (lines.length !== 2) failures.push('name is not two lines');
-        lines.forEach(line => {
-          const box = line.getBoundingClientRect(), style = w.getComputedStyle(line);
-          if (box.left < copyBox.left-1 || box.right > copyBox.right+1)
-            failures.push('name overflows its column');
-          if (reduced && style.transform !== 'none') failures.push('reduced-motion name not finished');
-          if (!reduced && style.animationIterationCount !== '1') failures.push('name entrance repeats');
+      const failures = [], noJS = !!frame.sandbox.length;
+      const check = (ok, message) => { if (!ok) failures.push(message); };
+      const title = d.querySelector('#hero-title'), hero = d.querySelector('.hero');
+      const area = hero.getBoundingClientRect(), copy = d.querySelector('.hero-copy').getBoundingClientRect();
+      const overlaps = (a,b,tolerance=0) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>tolerance &&
+        Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>tolerance;
+      check(title.textContent.trim() === 'Vanessa', 'h1 source text changed');
+      check(d.documentElement.scrollWidth <= width, 'page overflows');
+      const font = w.getComputedStyle(title);
+      check(font.fontWeight === '800' && font.textTransform === 'uppercase', 'incorrect name typography');
+      check(font.fontFamily.includes('Inter') && font.color === 'rgb(17, 17, 17)', 'incorrect name font/color');
+      check(Math.abs(copy.left + copy.width/2 - area.width/2) < 1, 'text not horizontally centered');
+      check(Math.abs(copy.top + copy.height/2 - area.top - area.height*.46) < 1, 'text not vertically centered');
+      const nodes = [...d.querySelectorAll('.hero-object')], parts = [];
+      check(nodes.length === (noJS ? 0 : 12), 'incorrect object count');
+      check(hero.getAnimations({subtree:true}).length === 0, 'hero animation');
+      nodes.forEach(node => {
+        const image = node.matches('img') ? node : node.querySelector('img');
+        const label = node.querySelector('.hero-object-label');
+        const rectangles = [image.getBoundingClientRect()];
+        check(image.complete && image.naturalWidth > 0 && !node.hidden, 'image missing or hidden');
+        check(image.clientWidth <= image.naturalWidth, 'image upscaled');
+        if (label) {
+          rectangles.push(label.getBoundingClientRect());
+          check(w.getComputedStyle(node).transform === 'none', 'link/label rotated');
+          check(label.getBoundingClientRect().top >= rectangles[0].bottom-1, 'label overlaps rotated image');
+        } else {
+          check(node.alt === '' && node.getAttribute('aria-hidden') === 'true' &&
+            w.getComputedStyle(node).pointerEvents === 'none', 'decoration is interactive');
+        }
+        rectangles.forEach(rect => {
+          check(rect.left >= area.left-.5 && rect.right <= area.right+.5 &&
+            rect.top >= area.top-.5 && rect.bottom <= area.bottom+.5, `${node.dataset.heroFile}: outside hero`);
+          check(!overlaps(rect,copy,.5), `${node.dataset.heroFile}: covers text block`);
         });
-        if (d.documentElement.scrollWidth > width) failures.push('page overflows');
-        const font = w.getComputedStyle(title);
-        if (font.fontWeight !== '600' || font.textTransform !== 'uppercase')
-          failures.push('incorrect name typography');
-        const header = w.getComputedStyle(d.querySelector('#about-title'));
-        if (font.fontFamily !== header.fontFamily || !font.fontFamily.includes('Georgia'))
-          failures.push('name does not use shared serif font');
-        const expectedText = theme === 'dark' ? 'rgb(242, 238, 230)' : 'rgb(11, 11, 11)';
-        if (font.color !== expectedText) failures.push('incorrect theme name color');
-        results.push({width, theme, reduced, no_js:!!frame.sandbox.length, failures});
+        parts.push({file:node.dataset.heroFile,rectangles});
+      });
+      for (let i=0;i<parts.length;i++) {
+        for (let j=i+1;j<parts.length;j++) {
+          check(!parts[i].rectangles.some(a => parts[j].rectangles.some(b => overlaps(a,b,3))),
+            `${parts[i].file}/${parts[j].file}: objects overlap`);
+        }
       }
+      results.push({width,height,reduced,no_js:noJS,objects:nodes.length,failures});
     } finally { frame.remove(); }
   }
   return results;
