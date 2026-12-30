@@ -5,7 +5,8 @@
     endVerticalOffsets: { glove: 16, chess: -6, ski: 16 },
     fanWindow: { start: 0.15, end: 0.85 },
   };
-  let wrapper, stage, motion, frame = 0, listening = false;
+  let runway, wrapper, grid, panel, pin, stage, motion;
+  let frame = 0, listening = false, pinTop = 0;
   const clamp = value => Math.max(0, Math.min(1, value));
 
   function setProgress(p) {
@@ -20,13 +21,32 @@
 
   function update() {
     frame = 0;
-    const distance = wrapper.offsetHeight - window.innerHeight;
-    const p = distance > 0 ? clamp(-wrapper.getBoundingClientRect().top / distance) : 0;
+    const distance = wrapper.offsetHeight - pin.offsetHeight;
+    const p = distance > 0 ? clamp((pinTop - wrapper.getBoundingClientRect().top) / distance) : 0;
     setProgress(p);
+  }
+
+  function measure() {
+    // Pin both columns when they fit; never trap unreadable text on a small screen.
+    runway.classList.remove("is-panel-only");
+    const panelOnly = window.matchMedia("(width < 700px)").matches ||
+      grid.getBoundingClientRect().height > window.innerHeight;
+    runway.classList.toggle("is-panel-only", panelOnly);
+    pin = panelOnly ? panel : grid;
+    wrapper = panelOnly ? panel.parentElement : runway;
+    const height = pin.getBoundingClientRect().height;
+    pinTop = Math.max(0, (window.innerHeight - height) / 2);
+    runway.style.setProperty("--about-pin-height", `${height}px`);
+    runway.style.setProperty("--about-pin-top", `${pinTop}px`);
   }
 
   function queueUpdate() {
     if (!frame) frame = requestAnimationFrame(update);
+  }
+
+  function resize() {
+    measure();
+    queueUpdate();
   }
 
   function configureMotion() {
@@ -34,25 +54,30 @@
     frame = 0;
     if (listening) {
       window.removeEventListener("scroll", queueUpdate);
-      window.removeEventListener("resize", queueUpdate);
+      window.removeEventListener("resize", resize);
       listening = false;
     }
-    wrapper.classList.toggle("is-animated", !motion.matches);
+    runway.classList.toggle("is-animated", !motion.matches);
     if (motion.matches) {
+      runway.classList.remove("is-panel-only");
       setProgress(1);
       return;
     }
+    measure();
     window.addEventListener("scroll", queueUpdate, { passive: true });
-    window.addEventListener("resize", queueUpdate);
+    window.addEventListener("resize", resize);
     listening = true;
     update();
   }
 
   function init() {
     if (stage) return;
-    wrapper = document.querySelector(".polaroids");
-    const target = wrapper?.querySelector(".stage");
-    if (!target) return;
+    const polaroids = document.querySelector(".polaroids");
+    runway = polaroids?.closest(".about-runway");
+    grid = runway?.querySelector(".about-grid");
+    panel = polaroids?.querySelector(".polaroid-panel");
+    const target = panel?.querySelector(".stage");
+    if (!target || !grid) return;
     stage = target;
     motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     stage.style.setProperty("--desktop-offset", SETTINGS.cardOffsetMultiplier.desktop);
@@ -63,6 +88,9 @@
     }
     motion.addEventListener("change", configureMotion);
     configureMotion();
+    document.fonts.ready.then(() => {
+      if (!motion.matches) resize();
+    });
   }
 
   window.AboutScene = { setProgress, init };

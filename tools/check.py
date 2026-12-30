@@ -283,7 +283,10 @@ class SiteChecks(unittest.TestCase):
     def test_polaroids(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         section = re.search(r'<section class="polaroids"[^>]*>(.*?)</section>', home, re.S)[1]
-        self.assertRegex(section, r'^\s*<div class="stage">')
+        self.assertRegex(section, r'^\s*<div class="polaroid-panel">')
+        self.assertIn('<h3 class="polaroids-title">how to pronounce glowczewski</h3>', section)
+        self.assertIn('<div class="stage">', section)
+        self.assertRegex(home, r'<div class="about-runway">\s*<div class="about-grid">')
         figures = re.findall(r'<figure class="polaroid"[^>]*>(.*?)</figure>', section, re.S)
         all_figures = [attrs for tag, attrs in Document(home).elements
                        if tag == "figure" and "polaroid" in attrs.get("class", "").split()]
@@ -312,8 +315,9 @@ class SiteChecks(unittest.TestCase):
                             "transform-origin: 50% 95%", "aspect-ratio: 1",
                             "object-fit: cover", "height: calc(var(--cw) * .2)",
                             "500 .85rem/1.4 var(--font-body)", "@media (width < 700px)",
-                            "height: 170vh", "height: 150vh", "position: sticky",
-                            "top: calc((100vh - var(--stage-height)) / 2)",
+                            "height: calc(var(--about-pin-height) + 70vh)",
+                            "height: calc(var(--about-pin-height) + 50vh)", "position: sticky",
+                            "top: var(--about-pin-top)",
                             "transition: translate 200ms ease", "--lift: -6px", "z-index: 4"):
             self.assertIn(declaration, css)
         transform = re.search(r"\.polaroid\s*\{([^}]+)", css)[1]
@@ -323,8 +327,13 @@ class SiteChecks(unittest.TestCase):
             if ".polaroid:hover" in selector or ".polaroid:focus" in selector:
                 self.assertTrue(all(".stage.is-fanned" in part for part in selector.split(",")))
         reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
-        self.assertIn(".polaroids.is-animated { height: auto; }", reduced)
+        self.assertIn(".about-runway.is-animated", reduced)
+        self.assertIn("height: auto;", reduced)
+        self.assertIn("position: static; top: auto;", reduced)
         self.assertIn("--q: 1; position: relative; top: auto", reduced)
+        self.assertIn(".about-runway.is-animated:not(.is-panel-only) .about-grid", css)
+        self.assertIn(".about-runway { overflow-anchor: none; }", css)
+        self.assertNotRegex(css, r"\.polaroids\.is-animated\s+\.stage\s*\{")
 
     def test_polaroid_jpg_budget(self):
         folder = ROOT / "assets/images/polaroids"
@@ -350,8 +359,11 @@ class SiteChecks(unittest.TestCase):
         for behavior in ('window.AboutScene = { setProgress, init }',
                          'stage.style.setProperty("--q", String(q))',
                          'stage.classList.toggle("is-fanned", q === 1)',
-                         'wrapper.offsetHeight - window.innerHeight',
-                         '-wrapper.getBoundingClientRect().top / distance',
+                         'wrapper.offsetHeight - pin.offsetHeight',
+                         '(pinTop - wrapper.getBoundingClientRect().top) / distance',
+                         'pin = panelOnly ? panel : grid',
+                         'grid.getBoundingClientRect().height > window.innerHeight',
+                         'runway.style.setProperty("--about-pin-height"',
                          'requestAnimationFrame(update)',
                          'addEventListener("scroll", queueUpdate, { passive: true })',
                          'removeEventListener("scroll", queueUpdate)',
