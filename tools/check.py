@@ -210,18 +210,18 @@ class SiteChecks(unittest.TestCase):
         objects = json.loads(re.sub(r",(\s*[\]}])", r"\1", block))
         linked = [item for item in objects if item["href"] is not None]
         expected = [
-            ("laptop.png", 5, 12, 235, -4),
-            ("film_camera.png", 74, 11, 200, 5),
-            ("pen.png", 67, 77, 250, -9),
-            ("envelope.png", 17, 72, 190, 7),
-            ("croissant.png", 34, 7, 150, -6),
-            ("lemon.png", 57, 8, 95, 12),
-            ("iced_coffee.png", 88, 38, 95, 4),
-            ("avocado_toast.png", 4, 44, 150, -8),
-            ("tea_cup.png", 47, 75, 145, -5),
+            ("laptop.png", 190, 215, 225, 4),
+            ("film_camera.png", 1160, 200, 190, -5),
+            ("envelope.png", 200, 640, 160, -7),
+            ("pen.png", 1180, 670, 220, -8),
+            ("iced_coffee.png", 160, 450, 80, 4),
+            ("croissant.png", 1290, 455, 118, 18),
         ]
-        self.assertEqual([(o["file"], o["left"], o["top"], o["width"], o["rotate"])
-                          for o in objects], expected)
+        self.assertEqual([o["file"] for o in objects], [e[0] for e in expected])
+        for item, (_, x, y, width, rotation) in zip(objects, expected):
+            self.assertAlmostEqual(item["left"], x / 1440 * 100, places=8)
+            self.assertAlmostEqual(item["top"], (y - 72) / 808 * 100, places=8)
+            self.assertEqual((item["width"], item["rotate"]), (width, rotation))
         self.assertEqual(len(linked), 4)
         self.assertCountEqual([item["href"] for item in linked],
                               ["gallery.html", "experience.html", "projects.html", "contact.html"])
@@ -234,13 +234,19 @@ class SiteChecks(unittest.TestCase):
         label = re.search(r"\.hero-object-label\s*\{([^}]+)", css)[1]
         self.assertIn("display: block", label)
         self.assertNotRegex(label, r"opacity:\s*0|visibility:\s*hidden")
-        for behavior in ("sessionStorage.getItem", "sessionStorage.setItem", "catch",
+        for behavior in ("entering = !seen && !motion.matches", "sessionStorage.getItem",
+                         "sessionStorage.setItem", "catch",
                          "prefers-reduced-motion", "pointerdown", "pointermove", "pointerup",
                          "pointercancel", "lostpointercapture", "setPointerCapture", "Math.hypot(dx, dy) >= 6"):
             self.assertIn(behavior, script)
 
         self.assertIn("Math.max(0.6, Math.min(1, window.innerWidth / 1440))", script)
-        self.assertIn("Math.min(placement.width * widthScale, image.naturalWidth)", script)
+        self.assertIn("Math.min(config.width * widthScale, nativeWidth)", script)
+        self.assertIn("window.innerWidth >= 700 && window.innerWidth <= 1000", script)
+        self.assertIn("tablet && !config.href", script)
+        self.assertIn("Math.max(-5, Math.min(5, config.rotate))", script)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", css)
+        self.assertIn("clamp(2.5rem, 12vw, 3.5rem)", css)
         self.assertNotRegex(script, r'["`][^"\n`]*\dvh')
         self.assertIn("margin-top: 20px", label)
         self.assertIn("aria-hidden", script)
@@ -250,8 +256,7 @@ class SiteChecks(unittest.TestCase):
                 self.assertEqual((item["alt"], item["label"]), ("", None))
 
     def test_hero_rgba_assets(self):
-        names = {"laptop", "film_camera", "pen", "envelope", "croissant",
-                 "iced_coffee", "avocado_toast", "lemon", "tea_cup"}
+        names = {"laptop", "film_camera", "pen", "envelope", "croissant", "iced_coffee"}
         folder = ROOT / "assets/images/hero"
         self.assertEqual({path.name for path in folder.iterdir()}, {name + ".png" for name in names})
         for name in names:
@@ -281,10 +286,13 @@ class SiteChecks(unittest.TestCase):
             self.assertTrue(all(decoded[row * stride] <= 4 for row in range(height)), name)
 
     def test_no_retired_hero_references(self):
-        forbidden = "mat" + "cha"
+        forbidden = ["mat" + "cha.png", "le" + "mon.png", "tea" + "_cup.png",
+                     "avocado" + "_toast.png", "rec" + "ord.png", "head" + "phones.png",
+                     "succ" + "ulent.png", "book" + "_stack.png"]
         for path in repository_text_files():
-            self.assertNotIn(forbidden, path.read_text(encoding="utf-8").lower(),
-                             str(path.relative_to(ROOT)))
+            text = html.unescape(unquote(path.read_text(encoding="utf-8"))).lower()
+            for name in forbidden:
+                self.assertNotIn(name, text, str(path.relative_to(ROOT)))
 
     def test_hero_asset_pipeline(self):
         interpreter = ROOT / "tools/.venv/Scripts/python.exe"
@@ -295,9 +303,8 @@ from PIL import Image,ImageDraw,PngImagePlugin
 repo=Path(sys.argv[1])
 spec=importlib.util.spec_from_file_location('prepare',repo/'tools/make_hero_assets.py')
 prepare=importlib.util.module_from_spec(spec);spec.loader.exec_module(prepare)
-expected={'laptop.png','film_camera.png','pen.png','envelope.png','croissant.png',
-          'iced_coffee.png','avocado_toast.png','lemon.png','tea_cup.png'}
-assert set(prepare.FILES)==expected and len(prepare.FILES)==9
+expected={'laptop.png','film_camera.png','pen.png','envelope.png','croissant.png','iced_coffee.png'}
+assert set(prepare.FILES)==expected and len(prepare.FILES)==6
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder);source=root/'tools/source/objects-new';source.mkdir(parents=True)
     for name in prepare.FILES:
@@ -317,7 +324,7 @@ with tempfile.TemporaryDirectory() as folder:
     outputs={p.name:p.read_bytes() for p in target.iterdir()}
     prepare.build(root)
     assert {p.name:p.read_bytes() for p in target.iterdir()}==outputs
-    (source/'tea_cup.png').write_bytes(b'invalid image fixture')
+    (source/'croissant.png').write_bytes(b'invalid image fixture')
     try:prepare.build(root)
     except OSError:pass
     else:raise AssertionError('Invalid input must fail before replacing output')
@@ -337,17 +344,32 @@ with tempfile.TemporaryDirectory() as folder:
     def test_hero_name(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         heading = re.search(r'<h1 id="hero-title"[^>]*>(.*?)</h1>', home)[1]
-        self.assertEqual(plain_text(heading), "VANESSA")
-        self.assertIn('id="hero-title" aria-label="Vanessa"', home)
-        spans = [attrs for tag, attrs in Document(heading).elements if tag == "span"]
-        self.assertEqual(len(spans), 7)
+        self.assertEqual(plain_text(heading), "VANESSAGLOWCZEWSKI")
+        self.assertIn('id="hero-title" aria-label="Vanessa Glowczewski"', home)
+        self.assertEqual(heading.count('class="hero-name-line"'), 2)
+        spans = [attrs for tag, attrs in Document(heading).elements
+                 if tag == "span" and attrs.get("class") == "hero-letter"]
+        self.assertEqual(len(spans), 18)
         self.assertTrue(all(attrs.get("aria-hidden") == "true" for attrs in spans))
         self.assertNotIn("hero-name-mask", home)
         decorative = [a for t, a in Document(heading).elements if t == "svg"]
         self.assertEqual(decorative, [])
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        self.assertIn("800 clamp(2.5rem, 7vw, 5.5rem)/1.05 var(--font-body)", css)
+        self.assertIn("800 clamp(1.7rem, 5.9vw, 5.5rem)/1.05 var(--font-body)", css)
         self.assertIn("letter-spacing: -.02em; text-transform: uppercase", css)
+        script = (ROOT / "js/hero-objects.js").read_text(encoding="utf-8")
+        self.assertIn("entering = !seen && !motion.matches", script)
+        self.assertIn("hero-intro-seen", script)
+        self.assertLess(home.index('sessionStorage.getItem("hero-intro-seen")'),
+                        home.index('href="css/styles.css"'))
+        self.assertIn('seen ? "hero-seen" : "hero-animate"', home)
+        start = script.split("function startEntrance()", 1)[1]
+        self.assertLess(start.index("sessionStorage.setItem"), start.index("letters.forEach"))
+        self.assertIn("250 + index * 90", script)
+        self.assertIn("letter.offsetTop + letter.offsetHeight / 2", script)
+        actions = re.search(r'<div class="button-row hero-actions">(.*?)</div>', home)[1]
+        self.assertEqual([(a["href"]) for tag, a in Document(actions).elements if tag == "a"],
+                         ["projects.html", "contact.html"])
 
     def test_polaroids(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -522,7 +544,8 @@ with tempfile.TemporaryDirectory() as temp:
             self.skipTest("Use --browser-target TARGET_ID for rendered hero checks.")
         from check_hero_browser import run_checks
         results = run_checks(BROWSER_TARGET)
-        self.assertTrue({1440, 1024, 390} <= {item["width"] for item in results})
+        self.assertTrue({1440, 1024, 390} <= {item.get("width") for item in results})
+        self.assertTrue(any(item.get("widths") == 441 for item in results))
         for result in results:
             self.assertEqual(result["failures"], [], result)
 

@@ -6,8 +6,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "laptop.png", "film_camera.png", "pen.png", "envelope.png",
-    "croissant.png", "iced_coffee.png", "avocado_toast.png",
-    "lemon.png", "tea_cup.png",
+    "iced_coffee.png", "croissant.png",
 )
 
 

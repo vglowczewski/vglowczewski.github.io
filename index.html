@@ -3,6 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    (() => {
+      let seen = false;
+      try { seen = sessionStorage.getItem("hero-intro-seen") === "1"; } catch {}
+      document.documentElement.classList.add(seen ? "hero-seen" : "hero-animate");
+      window.heroFallback = setTimeout(() => document.documentElement.classList.remove("hero-animate"), 6000);
+    })();
+  </script>
   <title>Vanessa Glowczewski</title>
   <meta name="description" content="Vanessa Glowczewski is an Industrial Engineering student at Columbia University and SnackSpot founder. Explore her engineering projects and product case studies.">
   <meta property="og:type" content="website">
@@ -47,8 +55,9 @@
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title" aria-label="Vanessa"><span class="hero-letter" aria-hidden="true">V</span><span class="hero-letter" aria-hidden="true">A</span><span class="hero-letter" aria-hidden="true">N</span><span class="hero-letter" aria-hidden="true">E</span><span class="hero-letter" aria-hidden="true">S</span><span class="hero-letter" aria-hidden="true">S</span><span class="hero-letter" aria-hidden="true">A</span></h1>
+        <h1 id="hero-title" aria-label="Vanessa Glowczewski"><span class="hero-name-line" aria-hidden="true"><span class="hero-letter" aria-hidden="true">V</span><span class="hero-letter" aria-hidden="true">A</span><span class="hero-letter" aria-hidden="true">N</span><span class="hero-letter" aria-hidden="true">E</span><span class="hero-letter" aria-hidden="true">S</span><span class="hero-letter" aria-hidden="true">S</span><span class="hero-letter" aria-hidden="true">A</span></span><span class="hero-name-line" aria-hidden="true"><span class="hero-letter" aria-hidden="true">G</span><span class="hero-letter" aria-hidden="true">L</span><span class="hero-letter" aria-hidden="true">O</span><span class="hero-letter" aria-hidden="true">W</span><span class="hero-letter" aria-hidden="true">C</span><span class="hero-letter" aria-hidden="true">Z</span><span class="hero-letter" aria-hidden="true">E</span><span class="hero-letter" aria-hidden="true">W</span><span class="hero-letter" aria-hidden="true">S</span><span class="hero-letter" aria-hidden="true">K</span><span class="hero-letter" aria-hidden="true">I</span></span></h1>
         <p class="hero-position">Industrial Engineering student at Columbia, interested in product, AI, and operations.</p>
+        <div class="button-row hero-actions"><a class="button button-primary" href="projects.html">Projects</a><a class="button" href="contact.html">Contact</a></div>
       </div>
     </section>
     <section class="container section-shell about-section" id="about-me" aria-labelledby="about-title">
