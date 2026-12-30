@@ -186,54 +186,6 @@ def plain_text(markup):
 
 
 class SiteChecks(unittest.TestCase):
-    def test_scene_assets(self):
-        sizes = {}
-        for name in ("glove", "king", "skier", "hill"):
-            path = ROOT / f"assets/images/objects/{name}.png"
-            self.assertTrue(path.is_file(), str(path))
-            content = path.read_bytes()
-            self.assertLess(len(content), 400_000, name)
-            self.assertEqual(content[:8], b"\x89PNG\r\n\x1a\n", name)
-            offset, chunks = 8, []
-            while offset < len(content):
-                length = struct.unpack(">I", content[offset:offset + 4])[0]
-                kind = content[offset + 4:offset + 8]
-                data = content[offset + 8:offset + 8 + length]
-                crc = content[offset + 8 + length:offset + 12 + length]
-                self.assertEqual(len(data), length, name)
-                self.assertEqual(struct.pack(">I", zlib.crc32(kind + data)), crc, name)
-                chunks.append(kind)
-                if kind == b"IHDR":
-                    width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", data)
-                    self.assertTrue(0 < width <= 900 and 0 < height <= 900, name)
-                    self.assertEqual(depth, 8, name)
-                    self.assertIn(color, (4, 6), f"{name} needs a real grayscale/RGB alpha channel")
-                    sizes[name] = (width, height)
-                offset += length + 12
-            self.assertEqual(offset, len(content), name)
-            self.assertEqual(chunks[0], b"IHDR", name)
-            self.assertEqual(chunks[-1], b"IEND", name)
-            self.assertTrue(set(chunks) <= {b"IHDR", b"IDAT", b"IEND"},
-                            f"{name}: unexpected metadata, including possible EXIF")
-        # hill.png deliberately reuses its old filename. Its alpha-bearing,
-        # sub-400KB PNG above is the processed output, not the opaque original.
-        for path in (ROOT / "assets").rglob("*"):
-            self.assertNotIn(path.name.casefold(), {"baseball_glove.jpg", "chess_piece.jpg", "ski.png"})
-            self.assertNotIn(path.stem.casefold(), {"personal_website", "personal_website_1"})
-        crest = json.loads((ROOT / "assets/images/objects/hill-crest.json").read_text(encoding="utf-8"))
-        width, height = sizes["hill"]
-        self.assertEqual((crest["width"], crest["height"]), (width, height))
-        self.assertEqual(crest["alpha_threshold"], 255)
-        self.assertEqual(len(crest["points"]), width)
-        for column, (x, y) in enumerate(crest["points"]):
-            self.assertAlmostEqual(x, column / (width - 1), places=7)
-            self.assertTrue(y is None or 0 <= y <= 1)
-        valid = [(x, y) for x, (_, y) in enumerate(crest["points"]) if y is not None]
-        highest = min(valid, key=lambda point: point[1])[0]
-        self.assertEqual(crest["highest_point"]["column"], highest)
-        self.assertEqual([crest["highest_point"]["x"], crest["highest_point"]["y"]],
-                         crest["points"][highest])
-        self.assertIn("tools/scene-assets-preview.png", (ROOT / ".gitignore").read_text())
 
     def test_hero_objects(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -319,72 +271,112 @@ class SiteChecks(unittest.TestCase):
         self.assertIn("800 clamp(2.5rem, 7vw, 5.5rem)/1.05 var(--font-body)", css)
         self.assertIn("letter-spacing: -.02em; text-transform: uppercase", css)
 
-    def test_about_scene(self):
+    def test_polaroids(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
-        about = re.search(r'<section[^>]*id="about-me".*?</section>', home, re.S)[0]
-        self.assertIn('src="js/about-scene.js" defer', home)
-        self.assertIn('class="scene-stage" aria-hidden="true"', about)
-        caption = re.search(r'<figcaption class="scene-caption">(.*?)</figcaption>', about, re.S)[1]
-        self.assertEqual(plain_text(re.search(r'<h3 class="scene-pronunciation-title">(.*?)</h3>', caption)[1]),
-                         "Glowczewski")
-        self.assertEqual(plain_text(re.search(r'<p class="scene-pronunciation-words">(.*?)</p>', caption)[1]),
-                         "glove · chess · ski")
-        self.assertEqual(re.findall(r'data-scene-word="([^"]+)"', caption), ["glove", "chess", "ski"])
-        self.assertIn('<div class="scene-checker"><span></span><span></span><span></span><span></span></div>', about)
-        self.assertEqual(about.count('class="scene-snow"'), 4)
-        for name in ("glove", "king", "hill", "skier"):
-            self.assertIn(f'assets/images/objects/{name}.png', about)
-        script = (ROOT / "js/about-scene.js").read_text(encoding="utf-8")
-        self.assertIn("const SETTINGS =", script)
-        self.assertRegex(script, r"squares:\s*4,\s*advance:\s*1\b")
-        for token in ("window.AboutScene = { setProgress, init }", "options.manual", "IntersectionObserver",
-                      'addEventListener("scroll", queue, { passive: true })', "requestAnimationFrame",
-                      "hill-crest.json", "profile.highest_point", "coveredTop", "motion.matches"):
-            self.assertIn(token, script)
-        self.assertNotRegex(script, r"preventDefault|URLSearchParams|location.search|scrollTo|setInterval")
-        render = script.split("function render()", 1)[1].split("function setProgress", 1)[0]
-        self.assertLessEqual(set(re.findall(r"\.style\.(\w+)\s*=", render)), {"opacity", "transform"})
+        section = re.search(r'<section class="polaroids"[^>]*>(.*?)</section>', home, re.S)[1]
+        self.assertRegex(section, r'^\s*<div class="stage">')
+        figures = re.findall(r'<figure class="polaroid">(.*?)</figure>', section, re.S)
+        self.assertEqual(len(figures), 3)
+        expected = (
+            ("ski", 640, "A skier in mid-air with crossed skis against a blue sky"),
+            ("chess", 640, "A wooden chess board in warm sunlight"),
+            ("glove", 427, "A worn leather mitten on a snowy green bench"),
+        )
+        for figure, (name, size, alt) in zip(figures, expected):
+            images = [attrs for tag, attrs in Document(figure).elements if tag == "img"]
+            self.assertEqual(len(images), 1)
+            self.assertEqual(images[0]["src"], f"assets/images/polaroids/{name}.jpg")
+            self.assertEqual(images[0]["alt"], alt)
+            self.assertEqual(images[0]["loading"], "lazy")
+            self.assertEqual((images[0]["width"], images[0]["height"]), (str(size), str(size)))
+            self.assertEqual(re.search(r"<figcaption>(.*?)</figcaption>", figure)[1], name)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
-        for token in (".about-section.is-animated .about-runway", ".about-section.is-animated .about-pin",
-                      ".scene-pronunciation-words > span { opacity: 1 !important; }", ".scene-snow { opacity: 0 !important; }"):
-            self.assertIn(token, reduced)
-        self.assertIn("@media (min-width: 768px)", css)
-        self.assertRegex(css, r"\.scene-checker\s*\{[^}]*perspective\([^)]*\) rotateX\(")
-        self.assertIn("position: sticky", css)
-        ignored = subprocess.run(["git", "check-ignore", "tools/scene-preview.html"], cwd=ROOT, capture_output=True, text=True)
-        self.assertEqual(ignored.returncode, 0)
-        self.assertNotIn("scene-preview", home)
+        for declaration in ("--cw: clamp(180px, 22vw, 280px)", "padding: 6% 6% 0 6%",
+                            "background: var(--bg)", "border: 1px solid var(--border)",
+                            "box-shadow: 0 10px 28px rgba(0,0,0,0.14)",
+                            "transform-origin: 50% 95%", "aspect-ratio: 1",
+                            "object-fit: cover", "height: calc(var(--cw) * .2)",
+                            "500 .85rem/1.4 var(--font-body)", "@media (min-width: 700px)"):
+            self.assertIn(declaration, css)
+        transforms = (
+            (".polaroid:nth-child(1)", "rotate(-2.5deg) translate(-6px, 4px)"),
+            (".polaroid:nth-child(2)", "rotate(2deg) translate(5px, -2px)"),
+            (".polaroid:nth-child(3)", "rotate(-1deg)"),
+            (".stage.is-fanned .polaroid:nth-child(3)",
+             "rotate(-13deg) translateX(calc(var(--cw) * -0.9)) translateY(16px)"),
+            (".stage.is-fanned .polaroid:nth-child(2)", "rotate(0) translateY(-6px)"),
+            (".stage.is-fanned .polaroid:nth-child(1)",
+             "rotate(13deg) translateX(calc(var(--cw) * 0.9)) translateY(16px)"),
+        )
+        for selector, transform in transforms:
+            self.assertIn(f"{selector} {{ transform: {transform}; }}", css)
+        for selector, declarations in re.findall(r"([^{}]+)\{([^{}]+)\}", css):
+            if any(name in selector for name in (".polaroid", ".stage", ".about-grid")):
+                self.assertNotRegex(declarations, r"\b(?:filter|animation|transition)\s*:")
+                self.assertNotIn("sticky", declarations)
 
-    def test_about_scene_surface_details(self):
-        css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        shadow = re.search(r"\.scene-glove-shadow\s*\{([^}]+)", css)[1]
-        self.assertIn("background: none", shadow)
-        self.assertIn("box-shadow: none", shadow)
-        self.assertIn("border-radius: 0", shadow)
-        self.assertIn("filter: blur(2px)", shadow)
-        self.assertRegex(css, r"\.scene-glove-shadow::before[^}]*mask-image: url\([^)]*glove\.png")
-        self.assertIn("brightness(.944) sepia(.08)", css)
-        self.assertIn('mask-image: url("../assets/images/objects/hill-edge-mask.svg")', css)
-        self.assertNotRegex(css, r"\.scene-hill\s*\{[^}]*mix-blend-mode")
-        mask = ET.parse(ROOT / "assets/images/objects/hill-edge-mask.svg").getroot()
-        stops = mask.findall(".//{*}stop")
-        self.assertEqual(stops[0].attrib["stop-opacity"], "0")
-        self.assertEqual(float(stops[-2].attrib["offset"]), .20)
-        self.assertTrue(all(float(stop.attrib.get("stop-opacity", "1")) == 1 for stop in stops[-2:]))
-        self.assertEqual(css_palette_errors(".x { filter: blur(3px); }"), [])
-        self.assertTrue(css_palette_errors(".x { filter: drop-shadow(0 0 3px red); }"))
-
-    def test_rendered_about_scene(self):
-        if not BROWSER_TARGET:
-            self.skipTest("Use --browser-target TARGET_ID for rendered About checks.")
-        from check_about_browser import run_checks
-        results = run_checks(BROWSER_TARGET)
-        self.assertTrue({1440, 1024, 768, 390, 320} <= {item["width"] for item in results})
-        for result in results:
-            if result.get("skipped"):
-                print(result["skipped"])
-            self.assertEqual(result["failures"], [], result)
+    def test_polaroid_assets(self):
+        interpreter = ROOT / "tools/.venv/Scripts/python.exe"
+        if not interpreter.is_file():
+            interpreter = ROOT / "tools/.venv/bin/python"
+        if not interpreter.is_file():
+            if not importlib.util.find_spec("PIL"):
+                self.skipTest("Optional offline Pillow environment not installed")
+            interpreter = Path(sys.executable)
+        code = r"""
+import io, sys, tempfile
+from pathlib import Path
+from PIL import Image, ImageDraw
+root=Path(sys.argv[1]);sys.path.insert(0,str(root/'tools'))
+import make_polaroid_assets
+buffer=io.BytesIO()
+Image.new('RGB',(8,8)).save(buffer,'JPEG',quality=82)
+with Image.open(buffer) as reference:quantization=reference.quantization
+def verify(path, size):
+    with Image.open(path) as image:
+        image.load()
+        assert image.format=='JPEG' and image.mode=='RGB'
+        assert image.size==size and max(image.size)<=800
+        assert image.info.get('progressive') or image.info.get('progression')
+        assert not image.getexif()
+        assert not any(key in image.info for key in ('exif','icc_profile','xmp','comment','photoshop'))
+        assert image.quantization==quantization, 'JPEG quality must be 82'
+for name,size in (('glove',(427,427)),('chess',(640,640)),('ski',(640,640))):
+    verify(root/f'assets/images/polaroids/{name}.jpg',size)
+with tempfile.TemporaryDirectory() as temp:
+    fixture=Path(temp);source=fixture/'tools/source/polaroids';source.mkdir(parents=True)
+    photo=Image.new('RGB',(640,480),(240,20,20))
+    ImageDraw.Draw(photo).rectangle((0,240,319,479),fill=(20,240,20))
+    exif=Image.Exif();exif[274]=6;exif[315]='Synthetic private tag'
+    exif[34853]={1:'N',2:(1.0,2.0,3.0)}
+    photo.save(source/'glove.jpg',exif=exif,icc_profile=b'Synthetic private profile')
+    try:make_polaroid_assets.build(fixture)
+    except ValueError as error:assert 'chess.jpg' in str(error) and 'ski.jpg' in str(error)
+    else:raise AssertionError('Missing photos must stop processing')
+    target=fixture/'assets/images/polaroids'
+    assert not target.exists(), 'Preflight must not write partial output'
+    Image.new('RGB',(1600,1000),(20,20,240)).save(source/'chess.jpg')
+    Image.new('RGB',(21,35),(240,240,20)).save(source/'ski.jpg')
+    originals={p.name:p.read_bytes() for p in source.iterdir()}
+    make_polaroid_assets.build(fixture)
+    assert sorted(p.name for p in target.iterdir())==sorted(make_polaroid_assets.FILES)
+    for name,size in (('glove',(480,640)),('chess',(800,500)),('ski',(21,35))):
+        verify(target/f'{name}.jpg',size)
+    with Image.open(target/'glove.jpg') as image:
+        r,g,b=image.getpixel((40,60));assert g>220 and r<40 and b<40, 'Apply EXIF orientation'
+    assert {p.name:p.read_bytes() for p in source.iterdir()}==originals
+    outputs={p.name:p.read_bytes() for p in target.iterdir()}
+    make_polaroid_assets.build(fixture)
+    assert {p.name:p.read_bytes() for p in target.iterdir()}==outputs
+    (source/'ski.jpg').write_bytes(b'invalid image fixture')
+    try:make_polaroid_assets.build(fixture)
+    except OSError:pass
+    else:raise AssertionError('Invalid photos must stop processing')
+    assert {p.name:p.read_bytes() for p in target.iterdir()}==outputs
+"""
+        result = subprocess.run([str(interpreter), "-c", code, str(ROOT)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rendered_hero_name(self):
         if not BROWSER_TARGET:
@@ -562,60 +554,10 @@ class SiteChecks(unittest.TestCase):
 import json, sys, tempfile
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 root=Path(sys.argv[1]);sys.path.insert(0,str(root/'tools'))
 import make_gallery
 import process_objects
-import make_scene_assets
-for name in ('glove','king','skier','hill'):
-    with Image.open(root/f'assets/images/objects/{name}.png') as image:
-        image.load()
-        assert 'A' in image.getbands() and max(image.size)<=900
-        assert image.getchannel('A').getextrema()==(0,255)
-        assert not image.getexif()
-        assert not any(key in image.info for key in ('exif','icc_profile','xmp'))
-        assert (root/f'assets/images/objects/{name}.png').stat().st_size<400000
-with Image.open(root/'assets/images/objects/hill.png') as image:
-    alpha=np.asarray(image.getchannel('A'))
-    crest=json.loads((root/'assets/images/objects/hill-crest.json').read_text())
-    heights=[]
-    for column, (x,y) in enumerate(crest['points']):
-        opaque=np.flatnonzero(alpha[:,column]==255)
-        assert opaque.size, 'Every supplied hill column has snow'
-        top=int(opaque[0]);heights.append(top)
-        assert abs(y-top/(image.height-1))<1e-7
-        assert np.all(alpha[top:,column]==255), 'Snow below crest must remain opaque'
-    assert max(abs(b-a) for a,b in zip(heights,heights[1:]))<=5
-    assert min(heights)<image.height*.02 and heights[0]>image.height*.5
-    assert crest['highest_point']['x']>.98, 'Supplied hill rises to its right edge'
-fixture=Image.new('RGBA',(100,100),(255,255,255,255))
-draw=ImageDraw.Draw(fixture)
-draw.rectangle((10,10,90,90),fill=(60,60,60,255))
-draw.ellipse((45,40,75,70),fill=(255,255,255,255))
-draw.rectangle((20,20,28,28),fill=(255,255,255,255))
-mask=make_scene_assets.edge_background(fixture,pockets=((24/99,24/99),))
-assert mask.getpixel((0,0))==0
-assert mask.getpixel((24,24))==0
-assert mask.getpixel((60,55))==255, 'Enclosed white ball must not be keyed out'
-source=root/'tools/source/objects/baseball_glove.jpg'
-if source.is_file():
-    glove=Image.open(source).convert('RGBA');glove.thumbnail((1800,1800))
-    alpha=np.asarray(make_scene_assets.glove_mask(glove))
-    yy,xx=np.mgrid[:glove.height,:glove.width]
-    ball=((xx/glove.width-405/1200)/(100/1200))**2+((yy/glove.height-310/837)/(105/837))**2<1
-    assert np.min(alpha[ball])==255, 'Actual baseball interior must stay fully opaque'
-    for x,y in ((526,169),(633,205),(410,154)):
-        assert alpha[round(y*glove.height/837),round(x*glove.width/1200)]==0
-source=root/'tools/source/objects/ski.png'
-if source.is_file():
-    with Image.open(source) as skier:
-        original=skier.getchannel('A')
-        box=original.point(lambda a:255 if a>1 else 0).getbbox()
-        original=original.crop(box)
-    with Image.open(root/'assets/images/objects/skier.png') as skier:
-        expected=np.asarray(original.resize(skier.size,Image.Resampling.LANCZOS))
-        retained=np.asarray(skier.getchannel('A').filter(ImageFilter.MaxFilter(5)))>0
-        assert not np.any((expected>32)&~retained), 'Original skier equipment must not be clipped'
 for background,foreground in ((255,100),(0,160)):
     gray=Image.new('L',(80,80),background)
     ImageDraw.Draw(gray).rectangle((20,20,60,60),fill=foreground)
@@ -801,7 +743,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         ])
         self.assertNotIn("<a ", about)
         self.assertNotIn("assets/images/vanessa-glowczewski.jpg", home)
-        self.assertNotIn('class="polaroid"', home)
+        self.assertEqual(home.count('class="polaroid"'), 3)
         self.assertNotIn('class="about-personal"', home)
         self.assertNotIn('class="about-layout"', home)
         self.assertNotIn("currently-title", home)
