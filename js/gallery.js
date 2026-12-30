@@ -4,10 +4,11 @@ const root = new URL("../", import.meta.url);
 const grid = document.querySelector("[data-gallery-grid]");
 const filters = document.querySelector("[data-gallery-filters]");
 const status = document.querySelector("[data-gallery-status]");
+const count = document.querySelector("[data-gallery-count]");
 
 initLightbox(grid);
 
-function galleryCard(photo) {
+function galleryCard(photo, index) {
   const figure = document.createElement("figure");
   figure.className = "gallery-card";
   figure.dataset.category = photo.category;
@@ -22,10 +23,23 @@ function galleryCard(photo) {
   img.loading = "lazy";
   img.decoding = "async";
   img.style.objectPosition = photo.focus || "center";
+  img.style.aspectRatio = `${photo.width} / ${photo.height}`;
   link.append(img);
   const caption = document.createElement("figcaption");
   caption.className = "gallery-caption";
-  caption.textContent = photo.location;
+  const number = document.createElement("span");
+  number.className = "gallery-caption-number";
+  number.textContent = `(${String(index + 1).padStart(2, "0")})`;
+  const location = document.createElement("span");
+  location.className = "gallery-caption-location";
+  location.textContent = photo.location;
+  caption.append(number, " ", location);
+  if (photo.date?.trim()) {
+    const date = document.createElement("span");
+    date.className = "gallery-caption-date";
+    date.textContent = photo.date.trim();
+    caption.append(" ", date);
+  }
   figure.append(link, caption);
   return figure;
 }
@@ -39,6 +53,7 @@ async function loadGallery() {
     const photos = await response.json();
     const cards = photos.map(galleryCard);
     grid.replaceChildren(...cards);
+    count.textContent = `${photos.length} image${photos.length === 1 ? "" : "s"}`;
     const categories = [...new Set(photos.map(photo => photo.category))].sort();
     filters.replaceChildren();
     for (const category of ["all", ...categories]) {
@@ -58,13 +73,14 @@ async function loadGallery() {
       const button = event.target.closest("button[data-category]");
       if (!button || !filters.contains(button)) return;
       const category = button.dataset.category;
-      let count = 0;
+      let visible = 0;
       cards.forEach(card => {
         card.hidden = category !== "all" && card.dataset.category !== category;
-        if (!card.hidden) count += 1;
+        if (!card.hidden) visible += 1;
       });
       filters.querySelectorAll("button").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-      status.textContent = category === "all" ? `Showing all ${count} photos` : `Showing ${count} ${category} photo${count === 1 ? "" : "s"}`;
+      count.textContent = `${visible} image${visible === 1 ? "" : "s"}`;
+      status.textContent = category === "all" ? `Showing all ${visible} photos` : `Showing ${visible} ${category} photo${visible === 1 ? "" : "s"}`;
       window.galleryExperience?.refresh();
     });
   } catch {

@@ -457,15 +457,24 @@ class SiteChecks(unittest.TestCase):
         images = [a for t, a in doc.elements if t == "img" and "/gallery/" in a.get("src", "")]
         self.assertEqual([a["alt"] for a in images], [p["alt"] for p in entries])
         captions = re.findall(r'<figcaption class="gallery-caption">(.*?)</figcaption>', html_text)
-        self.assertEqual([plain_text(caption) for caption in captions], [p["location"] for p in entries])
+        self.assertEqual(
+            [plain_text(caption) for caption in captions],
+            [f'({number:02d}) {p["location"]}' + (f' {p["date"].strip()}' if p["date"].strip() else "")
+             for number, p in enumerate(entries, start=1)],
+        )
+        self.assertTrue(all(isinstance(p["date"], str) for p in entries))
+        image_count = f'{len(entries)} image{"" if len(entries) == 1 else "s"}'
+        self.assertIn(f'<!-- GALLERY_COUNT_START -->{image_count}<!-- GALLERY_COUNT_END -->', html_text)
         self.assertTrue(all(not {"caption", "title", "description"}.intersection(p) for p in entries))
         script = (ROOT / "js/gallery.js").read_text(encoding="utf-8")
-        self.assertIn("caption.textContent = photo.location;", script)
+        self.assertIn("location.textContent = photo.location;", script)
+        self.assertIn("date.textContent = photo.date.trim();", script)
         self.assertNotIn("photo.caption", script)
         for image, entry in zip(images, entries):
             self.assertEqual(image["loading"], "lazy")
             self.assertEqual((int(image["width"]), int(image["height"])), (entry["width"], entry["height"]))
             self.assertIn(entry["focus"], image["style"])
+            self.assertIn(f'aspect-ratio: {entry["width"]} / {entry["height"]}', image["style"])
         expected_files = {name for entry in entries for name in (
             entry["file"], entry["file"].replace(".webp", "-full.webp"))}
         self.assertEqual({p.name for p in (ROOT / "assets/images/gallery").iterdir()}, expected_files)
@@ -477,6 +486,27 @@ class SiteChecks(unittest.TestCase):
             self.assertEqual(entry["full_width"], 1800)
         self.assertIn("categories.length <= 1", (ROOT / "js/gallery.js").read_text(encoding="utf-8"))
 
+    def test_gallery_editorial_captions(self):
+        photo = copy.deepcopy(generate.load_gallery()[0])
+        photo["location"] = "Toronto, Canada"
+        for date in ("", "Aug 2026", "   ", 'Aug <2026> & "later"'):
+            with self.subTest(date=date):
+                photo["date"] = date
+                markup = generate.gallery_figure(photo, 1)
+                expected = "(01) Toronto, Canada" + (f" {date.strip()}" if date.strip() else "")
+                self.assertEqual(plain_text(markup), expected)
+                self.assertEqual('class="gallery-caption-date"' in markup, bool(date.strip()))
+                self.assertIn('class="gallery-caption-number">(01)</span>', markup)
+                self.assertNotIn("<2026>", markup)
+        css = (ROOT / "css/gallery.css").read_text(encoding="utf-8")
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", css)
+        self.assertIn("grid-template-columns: repeat(12, minmax(0, 1fr))", css)
+        for span in (3, 4, 5, 6):
+            self.assertIn(f"/ span {span}", css)
+        self.assertIn("font-family: var(--font-mono)", css)
+        self.assertNotIn("Math.random", (ROOT / "js/gallery.js").read_text(encoding="utf-8"))
+        self.assertNotIn("css/gallery.css", (ROOT / "index.html").read_text(encoding="utf-8"))
+
     def test_gallery_validation_rejects_bad_data_and_metadata(self):
         original = generate.ROOT
         with tempfile.TemporaryDirectory(dir=ROOT / ".checks") as temporary:
@@ -487,7 +517,8 @@ class SiteChecks(unittest.TestCase):
             path = fixture / "data/gallery.json"
             try:
                 generate.ROOT = fixture
-                for field, value in (("alt", ""), ("location", ""), ("caption", "Unwanted description"),
+                for field, value in (("alt", ""), ("location", ""), ("date", None), ("date", 2026),
+                                     ("caption", "Unwanted description"),
                                      ("title", "Unwanted title"), ("description", "Unwanted description"),
                                      ("file", "../escape.webp"), ("focus", "center; color: pink"), ("width", 1)):
                     bad = copy.deepcopy(entries)
@@ -606,7 +637,7 @@ with tempfile.TemporaryDirectory(dir=root/'.checks') as temp:
     except ValueError as error:assert '--location' in str(error)
     else:raise AssertionError('New photos must have an explicit location')
     entries,removed=make_gallery.build(fixture,location='Oxford')
-    assert entries[0]['location']=='Oxford' and entries[0]['category']=='travel'
+    assert entries[0]['location']=='Oxford' and entries[0]['category']=='travel' and entries[0]['date']==''
     assert not {'caption','title','description'}.intersection(entries[0])
     assert entries[0]['alt']=='First photo'
     assert (entries[0]['width'],entries[0]['height'])==(800,1200)
@@ -614,13 +645,13 @@ with tempfile.TemporaryDirectory(dir=root/'.checks') as temp:
         r,g,b=thumb.getpixel((100,100));assert g>240 and r<15 and b<15
         assert not thumb.getexif() and 'exif' not in thumb.info
     data=fixture/'data/gallery.json'
-    entries[0].update(location='Edited location',alt='Edited alt',focus='left top',category='food',custom={'keep':True})
+    entries[0].update(location='Edited location',date='Aug 2026',alt='Edited alt',focus='left top',category='food',custom={'keep':True})
     data.write_text(json.dumps(entries),encoding='utf-8');before=data.read_bytes()
     make_gallery.build(fixture);assert data.read_bytes()==before
     food=source/'food';food.mkdir();photo.save(food/'second-photo.png')
     updated,_=make_gallery.build(fixture,location='Milan')
     assert len(updated)==2 and updated[0]==entries[0] and updated[1]['category']=='food'
-    assert updated[1]['location']=='Milan'
+    assert updated[1]['location']=='Milan' and updated[1]['date']==''
     subset,_=make_gallery.build(fixture,source=food)
     assert subset==updated
     dirty=json.loads(data.read_text(encoding='utf-8'))
@@ -1006,7 +1037,11 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
             if "gallery" in selector and "lightbox" not in selector:
                 for value in re.findall(r"background(?:-color)?:\s*([^;]+)", rule):
                     self.assertNotRegex(value, r"(?i)#fff(?:fff)?\b|\bwhite\b|var\(--(?:paper|cards)\)")
-        for name in ("gallery.html", "js/gallery.js", "js/gallery-experience.js", "js/lightbox.js"):
+        gallery_css = (ROOT / "css/gallery.css").read_text(encoding="utf-8")
+        self.assertIn(".gallery-page { background: var(--bg); }", gallery_css)
+        self.assertRegex(gallery_css, r"\.gallery-page \.gallery-lightbox\s*\{[^}]*background: var\(--surface\)")
+        self.assertIn('<meta name="theme-color" content="#FFFFFF">', (ROOT / "gallery.html").read_text(encoding="utf-8"))
+        for name in ("js/gallery.js", "js/gallery-experience.js", "js/lightbox.js"):
             self.assertNotRegex((ROOT / name).read_text(encoding="utf-8"), r"(?i)#[f]{3}(?:[f]{3})?\b")
 
     def test_coffee_favicons(self):
@@ -1178,8 +1213,16 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 )
                 projects.append(added)
                 (fixture / "data/projects.json").write_text(json.dumps(projects), encoding="utf-8")
+                gallery = json.loads((fixture / "data/gallery.json").read_text(encoding="utf-8"))[:2]
+                gallery[0].update(location="Toronto, Canada", date="Aug 2026")
+                gallery[1]["date"] = ""
+                (fixture / "data/gallery.json").write_text(json.dumps(gallery), encoding="utf-8")
                 with contextlib.redirect_stdout(io.StringIO()):
                     generate.generate("https://portfolio.example/repository")
+                gallery_html = (fixture / "gallery.html").read_text(encoding="utf-8")
+                self.assertIn("<!-- GALLERY_COUNT_START -->2 images<!-- GALLERY_COUNT_END -->", gallery_html)
+                self.assertIn("(01) Toronto, Canada Aug 2026", plain_text(gallery_html))
+                self.assertEqual(gallery_html.count('class="gallery-caption-date"'), 1)
                 new_page = fixture / "projects/test-new-project.html"
                 text = new_page.read_text(encoding="utf-8")
                 self.assertIn("A &lt;new&gt; &amp; &quot;real&quot; project", text)
@@ -1195,10 +1238,13 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 self.assertNotIn("TODO: Set your real domain", (fixture / "robots.txt").read_text(encoding="utf-8"))
                 self.assertIn("test-new-project.html", (fixture / "projects.html").read_text(encoding="utf-8"))
                 before = {path.relative_to(fixture): path.read_bytes() for path in fixture.rglob("*") if path.is_file()}
+                home_mtime = (fixture / "index.html").stat().st_mtime_ns
                 with contextlib.redirect_stdout(io.StringIO()):
                     generate.generate()
                 after = {path.relative_to(fixture): path.read_bytes() for path in fixture.rglob("*") if path.is_file()}
                 self.assertEqual(before, after, "Regeneration must be idempotent and preserve domain/subpath")
+                self.assertEqual(home_mtime, (fixture / "index.html").stat().st_mtime_ns,
+                                 "An unchanged homepage must not be rewritten")
                 projects[-1]["note"] = ["not plain text"]
                 (fixture / "data/projects.json").write_text(json.dumps(projects), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "note must be plain text"):

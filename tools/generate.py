@@ -84,10 +84,12 @@ def load_gallery():
             raise ValueError("Gallery files must be unique local WebP filenames.")
         files.add(file)
         if {"caption", "title", "description"}.intersection(entry):
-            raise ValueError(f"{file}: use only location for the gallery caption.")
+            raise ValueError(f"{file}: use location and date for the gallery caption.")
         for field in ("category", "location", "alt"):
             if not isinstance(entry.get(field), str) or not entry[field].strip():
                 raise ValueError(f"{file}: gallery {field} must be nonempty text.")
+        if not isinstance(entry.get("date"), str):
+            raise ValueError(f"{file}: gallery date must be text or an empty string.")
         if not re.fullmatch(r"[a-z][a-z0-9-]*", entry["category"]):
             raise ValueError(f"{file}: invalid category.")
         if not valid_focus(entry.get("focus")):
@@ -105,16 +107,19 @@ def load_gallery():
     return entries
 
 
-def gallery_figure(entry):
+def gallery_figure(entry, number):
     file = escape(entry["file"])
     full = escape(Path(entry["file"]).stem + "-full.webp")
+    date = entry["date"].strip()
+    date_caption = f' <span class="gallery-caption-date">{escape(date)}</span>' if date else ""
     return (
         f'<figure class="gallery-card" data-category="{escape(entry["category"])}">'
         f'<a class="gallery-photo" href="assets/images/gallery/{full}">'
         f'<img src="assets/images/gallery/{file}" alt="{escape(entry["alt"])}" '
         f'width="{entry["width"]}" height="{entry["height"]}" loading="lazy" decoding="async" '
-        f'style="object-position: {escape(entry["focus"])}"></a>'
-        f'<figcaption class="gallery-caption">{escape(entry["location"])}</figcaption></figure>'
+        f'style="object-position: {escape(entry["focus"])}; aspect-ratio: {entry["width"]} / {entry["height"]}"></a>'
+        f'<figcaption class="gallery-caption"><span class="gallery-caption-number">({number:02d})</span> '
+        f'<span class="gallery-caption-location">{escape(entry["location"])}</span>{date_caption}</figcaption></figure>'
     )
 
 
@@ -191,7 +196,8 @@ def update_home_content(quotes):
     )
     if count != 1:
         raise ValueError("index.html must contain one QUOTE_FALLBACK marker.")
-    path.write_text(content, encoding="utf-8", newline="\n")
+    if content != path.read_text(encoding="utf-8"):
+        path.write_text(content, encoding="utf-8", newline="\n")
 
 def update_receipt_total():
     class ItemCounter(HTMLParser):
@@ -265,10 +271,18 @@ def generate(site_url=None):
     index_path.write_text(index, encoding="utf-8", newline="\n")
     gallery_path = ROOT / "gallery.html"
     content = gallery_path.read_text(encoding="utf-8")
-    fallback = "<!-- GALLERY_INDEX_START -->\n        " + "\n        ".join(gallery_figure(entry) for entry in gallery) + "\n        <!-- GALLERY_INDEX_END -->"
+    fallback = "<!-- GALLERY_INDEX_START -->\n        " + "\n        ".join(gallery_figure(entry, number) for number, entry in enumerate(gallery, start=1)) + "\n        <!-- GALLERY_INDEX_END -->"
     content, count = re.subn(r"<!-- GALLERY_INDEX_START -->.*?<!-- GALLERY_INDEX_END -->", lambda _: fallback, content, flags=re.S)
     if count != 1:
         raise ValueError("gallery.html must contain exactly one generated gallery-index marker.")
+    image_count = f'{len(gallery)} image{"" if len(gallery) == 1 else "s"}'
+    content, count = re.subn(
+        r"<!-- GALLERY_COUNT_START -->.*?<!-- GALLERY_COUNT_END -->",
+        lambda _: f"<!-- GALLERY_COUNT_START -->{image_count}<!-- GALLERY_COUNT_END -->",
+        content, flags=re.S,
+    )
+    if count != 1:
+        raise ValueError("gallery.html must contain exactly one generated gallery-count marker.")
     gallery_path.write_text(content, encoding="utf-8", newline="\n")
 
     base = site_url or "https://example.com"
@@ -297,7 +311,8 @@ def generate(site_url=None):
                 content = re.sub(r"<!-- SITE_META_START -->.*?<!-- SITE_META_END -->", lambda _: marker, content, flags=re.S)
             else:
                 content = content.replace("</head>", "  " + marker + "\n</head>", 1)
-            path.write_text(content, encoding="utf-8", newline="\n")
+            if content != path.read_text(encoding="utf-8"):
+                path.write_text(content, encoding="utf-8", newline="\n")
     print(f"Generated {len(projects)} project pages, project index, {len(gallery)} gallery photos, sitemap.xml, and robots.txt.")
 
 

@@ -1,7 +1,7 @@
 """Offline gallery derivatives. Use tools/.venv/Scripts/python tools/make_gallery.py.
 
 Sources are private and ignored. Edited JSON entries are retained.
-Captions use only an explicitly supplied location, never a filename description.
+Captions use explicit locations and optional dates, never filename descriptions.
 Only new sources are added; missing sources are reported, never deleted.
 gallery-exclusions.json prevents deliberately removed photos from being readded.
 The site and standard-library generator never import Pillow.
@@ -51,6 +51,9 @@ def build(root=ROOT, source=None, location=None):
     for entry in entries:
         if not isinstance(entry.get("location"), str) or not entry["location"].strip():
             raise ValueError(f'{entry["file"]}: set a location in gallery.json before importing.')
+        entry.setdefault("date", "")
+        if not isinstance(entry["date"], str):
+            raise ValueError(f'{entry["file"]}: date must be text or an empty string.')
         for field in ("caption", "title", "description"):
             entry.pop(field, None)
     target.mkdir(parents=True, exist_ok=True)
@@ -94,7 +97,7 @@ def build(root=ROOT, source=None, location=None):
         if file not in existing:
             alt = re.sub(r"[-_]+", " ", photo.stem).strip()
             alt = alt[:1].upper() + alt[1:]
-            entry = {"file": file, "category": category, "location": location.strip(), "alt": alt, "focus": "center",
+            entry = {"file": file, "category": category, "location": location.strip(), "date": "", "alt": alt, "focus": "center",
                      "width": sizes["thumbnail"]["width"], "height": sizes["thumbnail"]["height"],
                      "full_width": sizes["full"]["width"], "full_height": sizes["full"]["height"]}
             entries.append(entry)

@@ -49,7 +49,8 @@ export function initLightbox(grid) {
       if (image.src === full) { image.onerror = null; image.src = thumbnail.src; }
     };
     image.src = full;
-    caption.textContent = link.closest(".gallery-card").querySelector(".gallery-caption").textContent;
+    const source = link.closest(".gallery-card").querySelector(".gallery-caption");
+    caption.replaceChildren(...[...source.childNodes].map(node => node.cloneNode(true)));
     status.textContent = `${index + 1} of ${links.length}`;
     previous.disabled = next.disabled = links.length < 2;
   }
