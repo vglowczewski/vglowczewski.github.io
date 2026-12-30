@@ -57,7 +57,7 @@ python tools/generate.py
 
 Import new photos one location at a time, pointing `--source` at their folder and setting `--location` to the location shown below them. The script strips all image metadata, adds new photos to `data/gallery.json`, and keeps any entries you've edited by hand. Captions render only the `location` field; descriptive `alt` text is retained for accessibility. An import without `--location` can refresh existing photos but will reject new ones rather than guess a location from a filename. If a source photo has been removed, it reports it but doesn't delete the entry. Filenames in `tools/gallery-exclusions.json` are skipped on import, so deliberately removed photos don't come back.
 
-To make the gallery black and white, change `--gallery-grayscale` from `0` to `1` in `css/styles.css`.
+Gallery photos render in full color without CSS color filters.
 
 The camera entrance appears once per tab session, tracked by the `gallery-intro-seen` session-storage key. Photos develop into color as they enter the viewport. Reduced-motion, blocked storage, and script failures show the normal gallery directly. To preview the entrance again, remove only that key in browser developer tools, or start a new tab session.
 

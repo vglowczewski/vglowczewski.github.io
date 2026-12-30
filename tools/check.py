@@ -37,6 +37,15 @@ def source_files():
                   and not {".git", ".checks", "__pycache__", "screenshots", ".venv", "source"}.intersection(p.relative_to(ROOT).parts))
 
 
+def repository_text_files():
+    types = SOURCE_TYPES | {".py", ".md", ".txt", ".xml", ".yaml", ".yml", ".toml", ".webmanifest"}
+    excluded = {".git", ".checks", "__pycache__", "screenshots", ".venv", "source",
+                "node_modules", ".vercel", ".netlify"}
+    return sorted(p for p in ROOT.rglob("*") if p.is_file()
+                  and (p.suffix.lower() in types or p.name == ".gitignore")
+                  and not excluded.intersection(p.relative_to(ROOT).parts))
+
+
 def pictograph_errors(text):
     """Reject emoji presentation and text glyphs used as UI icons, even escaped."""
     expanded = html.unescape(unquote(text))
@@ -275,8 +284,12 @@ class SiteChecks(unittest.TestCase):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         section = re.search(r'<section class="polaroids"[^>]*>(.*?)</section>', home, re.S)[1]
         self.assertRegex(section, r'^\s*<div class="stage">')
-        figures = re.findall(r'<figure class="polaroid">(.*?)</figure>', section, re.S)
+        figures = re.findall(r'<figure class="polaroid"[^>]*>(.*?)</figure>', section, re.S)
+        all_figures = [attrs for tag, attrs in Document(home).elements
+                       if tag == "figure" and "polaroid" in attrs.get("class", "").split()]
         self.assertEqual(len(figures), 3)
+        self.assertEqual(len(all_figures), 3)
+        self.assertTrue(all(attrs.get("tabindex") == "0" for attrs in all_figures))
         expected = (
             ("ski", 640, "A skier in mid-air with crossed skis against a blue sky"),
             ("chess", 640, "A wooden chess board in warm sunlight"),
@@ -290,30 +303,75 @@ class SiteChecks(unittest.TestCase):
             self.assertEqual(images[0]["loading"], "lazy")
             self.assertEqual((images[0]["width"], images[0]["height"]), (str(size), str(size)))
             self.assertEqual(re.search(r"<figcaption>(.*?)</figcaption>", figure)[1], name)
+        self.assertIn('src="js/about-scene.js" defer', home)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
-        for declaration in ("--cw: clamp(180px, 22vw, 280px)", "padding: 6% 6% 0 6%",
+        for declaration in ("--cw: clamp(180px, 22vw, 280px)",
+                            "--cw: clamp(130px, 38vw, 170px)", "padding: 6% 6% 0 6%",
                             "background: var(--bg)", "border: 1px solid var(--border)",
                             "box-shadow: 0 10px 28px rgba(0,0,0,0.14)",
                             "transform-origin: 50% 95%", "aspect-ratio: 1",
                             "object-fit: cover", "height: calc(var(--cw) * .2)",
-                            "500 .85rem/1.4 var(--font-body)", "@media (min-width: 700px)"):
+                            "500 .85rem/1.4 var(--font-body)", "@media (width < 700px)",
+                            "height: 170vh", "height: 150vh", "position: sticky",
+                            "top: calc((100vh - var(--stage-height)) / 2)",
+                            "transition: translate 200ms ease", "--lift: -6px", "z-index: 4"):
             self.assertIn(declaration, css)
-        transforms = (
-            (".polaroid:nth-child(1)", "rotate(-2.5deg) translate(-6px, 4px)"),
-            (".polaroid:nth-child(2)", "rotate(2deg) translate(5px, -2px)"),
-            (".polaroid:nth-child(3)", "rotate(-1deg)"),
-            (".stage.is-fanned .polaroid:nth-child(3)",
-             "rotate(-13deg) translateX(calc(var(--cw) * -0.9)) translateY(16px)"),
-            (".stage.is-fanned .polaroid:nth-child(2)", "rotate(0) translateY(-6px)"),
-            (".stage.is-fanned .polaroid:nth-child(1)",
-             "rotate(13deg) translateX(calc(var(--cw) * 0.9)) translateY(16px)"),
-        )
-        for selector, transform in transforms:
-            self.assertIn(f"{selector} {{ transform: {transform}; }}", css)
+        transform = re.search(r"\.polaroid\s*\{([^}]+)", css)[1]
+        self.assertIn("transform: rotate(calc(", transform)
+        self.assertIn("var(--q)", transform)
         for selector, declarations in re.findall(r"([^{}]+)\{([^{}]+)\}", css):
-            if any(name in selector for name in (".polaroid", ".stage", ".about-grid")):
-                self.assertNotRegex(declarations, r"\b(?:filter|animation|transition)\s*:")
-                self.assertNotIn("sticky", declarations)
+            if ".polaroid:hover" in selector or ".polaroid:focus" in selector:
+                self.assertTrue(all(".stage.is-fanned" in part for part in selector.split(",")))
+        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
+        self.assertIn(".polaroids.is-animated { height: auto; }", reduced)
+        self.assertIn("--q: 1; position: relative; top: auto", reduced)
+
+    def test_polaroid_jpg_budget(self):
+        folder = ROOT / "assets/images/polaroids"
+        names = {name + ".jpg" for name in ("glove", "chess", "ski")}
+        self.assertEqual({p.name for p in folder.glob("*.jpg")}, names)
+        for name in names:
+            image = folder / name
+            self.assertTrue(image.is_file(), name)
+            self.assertLess(image.stat().st_size, 200_000, name)
+            self.assertTrue(image.read_bytes().startswith(b"\xff\xd8\xff"), name)
+
+    def test_polaroid_scene_contract(self):
+        script = (ROOT / "js/about-scene.js").read_text(encoding="utf-8")
+        block = re.search(r"const SETTINGS = (\{.*?\n  \});", script, re.S)[1]
+        block = re.sub(r"\b(\w+):", r'"\1":', block)
+        settings = json.loads(re.sub(r",(\s*[\]}])", r"\1", block))
+        self.assertEqual(settings, {
+            "cardOffsetMultiplier": {"desktop": .9, "mobile": .6},
+            "endRotations": {"glove": -13, "chess": 0, "ski": 13},
+            "endVerticalOffsets": {"glove": 16, "chess": -6, "ski": 16},
+            "fanWindow": {"start": .15, "end": .85},
+        })
+        for behavior in ('window.AboutScene = { setProgress, init }',
+                         'stage.style.setProperty("--q", String(q))',
+                         'stage.classList.toggle("is-fanned", q === 1)',
+                         'wrapper.offsetHeight - window.innerHeight',
+                         '-wrapper.getBoundingClientRect().top / distance',
+                         'requestAnimationFrame(update)',
+                         'addEventListener("scroll", queueUpdate, { passive: true })',
+                         'removeEventListener("scroll", queueUpdate)',
+                         't * t * (3 - 2 * t)', 'prefers-reduced-motion: reduce'):
+            self.assertIn(behavior, script)
+        self.assertNotRegex(script, r"pointerdown|pointermove|mousedown|touchstart|[\"']click[\"']|draggable")
+
+    def test_no_retired_scene_references(self):
+        removed = ("hill" + "-crest", "make" + "_scene_assets", "scene" + "-preview")
+        for path in repository_text_files():
+            text = path.read_text(encoding="utf-8").lower()
+            for token in removed:
+                self.assertNotIn(token, text, str(path.relative_to(ROOT)))
+
+    def test_no_css_color_filters(self):
+        for path in source_files():
+            if path.suffix.lower() not in {".css", ".html"}:
+                continue
+            text = path.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"(?i)\b(?:grayscale|saturate)\s*\(", str(path.relative_to(ROOT)))
 
     def test_polaroid_assets(self):
         interpreter = ROOT / "tools/.venv/Scripts/python.exe"
@@ -627,15 +685,14 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         result = subprocess.run([str(interpreter), "-c", code, str(ROOT)], capture_output=True, text=True, timeout=90)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
     def test_no_pictographic_characters(self):
-        errors = [f"{p.relative_to(ROOT)}: {error}" for p in source_files()
-                  for error in pictograph_errors(p.read_text(encoding="utf-8"))]
-        # Also reject literal emoji in tracked prose and development sources.
-        tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
-        for name in tracked:
-            path = ROOT / name
-            if path.is_file() and path.suffix in {".md", ".py", ".txt", ".xml"}:
-                raw = "".join(c for c in path.read_text(encoding="utf-8") if ord(c) > 127)
-                errors.extend(f"{name}: {error}" for error in pictograph_errors(raw))
+        ui = set(source_files())
+        errors = []
+        for path in repository_text_files():
+            text = path.read_text(encoding="utf-8")
+            # Development fixtures may contain escaped test glyphs, never literal emoji.
+            if path not in ui:
+                text = "".join(c for c in text if ord(c) > 127)
+            errors.extend(f"{path.relative_to(ROOT)}: {error}" for error in pictograph_errors(text))
         self.assertEqual(errors, [], "\n" + "\n".join(errors))
 
     def test_palette_only(self):
@@ -878,7 +935,6 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
         self.assertIn("font-variant-emoji: text", css)
         self.assertNotIn('[data-theme="dark"]', css)
         self.assertIn('font: 400 .8rem/1.4 var(--font-body)', css)
-        self.assertIn('--gallery-grayscale: 0;', css)
         for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
             if "var(--font-mono)" in declarations:
                 self.assertIn(".receipt", selector)

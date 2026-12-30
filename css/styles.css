@@ -14,7 +14,6 @@
   --font-mono: "Courier Prime", monospace;
   --heading-size: clamp(2.5rem, 5vw, 3.75rem);
   --page-width: 1200px;
-  --gallery-grayscale: 0;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 2rem; }
@@ -93,31 +92,37 @@ p { margin-bottom: 1.25rem; }
 .home-page .section-header { margin-bottom: 1.5rem; }
 .projects-blurb { max-width: 70ch; margin-bottom: 0; color: var(--muted); font-size: .9rem; }
 .section-rail { display: none; }
-.about-grid { display: grid; align-items: center; gap: 2rem; }
+.about-grid { display: grid; align-items: start; gap: 2rem; }
 .about-text, .polaroids { min-width: 0; }
 .polaroids { width: 100%; container-type: inline-size; }
-.stage { --cw: clamp(180px, 22vw, 280px); position: relative; isolation: isolate; width: var(--cw); height: calc(var(--cw) * 2.2); margin-inline: auto; }
-.polaroid { position: absolute; left: 0; top: 50%; translate: 0 -50%; width: var(--cw); margin: 0; padding: 6% 6% 0 6%; background: var(--bg); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,0.14); transform-origin: 50% 95%; }
+.polaroids.is-animated { height: 170vh; }
+.stage { --q: 1; --cw: clamp(180px, 22vw, 280px); --offset: var(--desktop-offset, .9); --fit: .45; --scale: calc(1 + (var(--fit) - 1) * var(--q)); --stage-height: min(calc(var(--cw) * 2.2), 100vh); position: relative; isolation: isolate; width: var(--cw); height: var(--stage-height); margin-inline: auto; scale: var(--scale); }
+.polaroids.is-animated .stage { position: sticky; top: calc((100vh - var(--stage-height)) / 2); }
+.polaroid { --from-x: 0px; --from-y: 0px; --to-x: 0px; position: absolute; left: 0; top: 50%; translate: 0 calc(-50% + var(--lift, 0px) / var(--scale)); width: var(--cw); margin: 0; padding: 6% 6% 0 6%; background: var(--bg); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,0.14); transform-origin: 50% 95%; transform: rotate(calc(var(--from-rotation) * (1 - var(--q)) + var(--to-rotation) * var(--q))) translate(calc(var(--from-x) * (1 - var(--q)) + var(--to-x) * var(--q)), calc(var(--from-y) * (1 - var(--q)) + var(--to-y) * var(--q))); }
 .polaroid img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 .polaroid figcaption { display: grid; place-items: center; height: calc(var(--cw) * .2); color: var(--muted); font: 500 .85rem/1.4 var(--font-body); text-align: center; text-transform: lowercase; }
-.polaroid:nth-child(1) { transform: rotate(-2.5deg) translate(-6px, 4px); }
-.polaroid:nth-child(2) { transform: rotate(2deg) translate(5px, -2px); }
-.polaroid:nth-child(3) { transform: rotate(-1deg); }
-/* Fit the optional fan to its column without changing individual card transforms.
-   The first scale is a fallback for browsers without typed calc division. */
-.stage.is-fanned { scale: .45; scale: min(1, calc((100cqw - 48px) / (var(--cw) * 3.2))); }
-.stage.is-fanned .polaroid:nth-child(3) { transform: rotate(-13deg) translateX(calc(var(--cw) * -0.9)) translateY(16px); }
-.stage.is-fanned .polaroid:nth-child(2) { transform: rotate(0) translateY(-6px); }
-.stage.is-fanned .polaroid:nth-child(1) { transform: rotate(13deg) translateX(calc(var(--cw) * 0.9)) translateY(16px); }
+.polaroid:nth-child(1) { --from-rotation: -2.5deg; --from-x: -6px; --from-y: 4px; --to-rotation: var(--ski-rotation, 13deg); --to-x: calc(var(--cw) * var(--offset)); --to-y: var(--ski-y, 16px); }
+.polaroid:nth-child(2) { --from-rotation: 2deg; --from-x: 5px; --from-y: -2px; --to-rotation: var(--chess-rotation, 0deg); --to-y: var(--chess-y, -6px); }
+.polaroid:nth-child(3) { --from-rotation: -1deg; --to-rotation: var(--glove-rotation, -13deg); --to-x: calc(var(--cw) * var(--offset) * -1); --to-y: var(--glove-y, 16px); }
+.stage.is-fanned .polaroid { transition: translate 200ms ease; }
+.stage.is-fanned .polaroid:hover, .stage.is-fanned .polaroid:focus { --lift: -6px; z-index: 4; }
+/* Fit every animation state to its column, preserving card transform values. */
+@supports (scale: calc(1px / 1px)) {
+  .stage { --fit: min(1, calc((100cqw - 48px) / (var(--cw) * (1.4 + 2 * var(--offset))))); }
+}
+@media (width < 700px) {
+  .polaroids.is-animated { height: 150vh; }
+  .stage { --cw: clamp(130px, 38vw, 170px); --offset: var(--mobile-offset, .6); }
+}
 @media (min-width: 700px) {
   .about-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 }
 .section-header { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem; margin-bottom: 2.3rem; }
 .section-header h2 { margin-bottom: .4rem; }
 .section-header p { margin-bottom: 0; color: var(--muted); font-size: .82rem; }
-.section-icon, .page-heading-icon { display: inline-block; width: 40px; height: 40px; margin: 0 .65rem 0 0; vertical-align: middle; object-fit: contain; filter: grayscale(1); }
+.section-icon, .page-heading-icon { display: inline-block; width: 40px; height: 40px; margin: 0 .65rem 0 0; vertical-align: middle; object-fit: contain; }
 .page-heading-icon { display: block; margin-bottom: 1.25rem; }
-.section-icon[src$="/moon.webp"] { filter: grayscale(1) invert(1); }
+.section-icon[src$="/moon.webp"] { filter: invert(1); }
 .projects-grid { display: grid; gap: 1.75rem; }
 .project-card { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: .8rem .8rem 1.3rem; border: 0; border-radius: 14px; background: var(--surface); transition: transform .25s ease, box-shadow .25s ease; }
 .project-card:hover, .project-card:focus-within { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(17, 17, 17, .08); }
@@ -238,7 +243,7 @@ p { margin-bottom: 1.25rem; }
 .gallery-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem 1.5rem; }
 .gallery-card { min-width: 0; margin: 0; }
 .gallery-photo { display: block; color: inherit; }
-.gallery-photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; filter: grayscale(var(--gallery-grayscale)); }
+.gallery-photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
 .gallery-caption { margin-top: .8rem; color: var(--muted); font: 400 .8rem/1.4 var(--font-body); }
 /* Only a successful JS enhancement enables the entrance or conceals photos. */
 .gallery-entry-pending body, .gallery-entry-active { background: var(--background); }
@@ -302,6 +307,9 @@ p { margin-bottom: 1.25rem; }
   .about-layout { gap: 4rem; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .polaroids.is-animated { height: auto; }
+  .polaroids .stage { --q: 1; position: relative; top: auto; }
+  .stage.is-fanned .polaroid:hover, .stage.is-fanned .polaroid:focus { --lift: 0px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .button:hover, .project-card:hover, .project-card:focus-within, .interest-card:hover { transform: none; }
