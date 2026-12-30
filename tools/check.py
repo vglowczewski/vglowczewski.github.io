@@ -235,7 +235,7 @@ class SiteChecks(unittest.TestCase):
                          crest["points"][highest])
         self.assertIn("tools/scene-assets-preview.png", (ROOT / ".gitignore").read_text())
 
-    def test_static_hero(self):
+    def test_hero_objects(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         hero = re.search(r'<section class="hero".*?</section>', home, re.S)[0]
         self.assertNotRegex(hero, r"hero-art|hero-bottom|hero-cutout|hero-drag-help|saturn|moon|orbit")
@@ -245,12 +245,73 @@ class SiteChecks(unittest.TestCase):
         self.assertNotIn(".hero h1::after", css)
         self.assertNotRegex(css, r"desk-toss|coffee-steam|hero-name-rise|--drag-[xy]")
         script = (ROOT / "js/hero-objects.js").read_text(encoding="utf-8")
-        self.assertNotRegex(script, r"pointerdown|pointermove|requestAnimationFrame|setInterval")
+        block = re.search(r"const objects = (\[.*?\n  \]);", script, re.S)[1]
+        block = re.sub(r"\b(\w+):", r'"\1":', block)
+        objects = json.loads(re.sub(r",(\s*[\]}])", r"\1", block))
+        linked = [item for item in objects if item["href"] is not None]
+        self.assertEqual(len(objects), 12)
+        self.assertEqual(len(linked), 4)
+        self.assertCountEqual([item["href"] for item in linked],
+                              ["gallery.html", "experience.html", "projects.html", "contact.html"])
+        self.assertEqual({item["href"]: item["label"] for item in linked}, {
+            "gallery.html": "Gallery", "experience.html": "Experience",
+            "projects.html": "Projects", "contact.html": "Contact",
+        })
+        self.assertIn('label.className = "hero-object-label"', script)
+        self.assertIn("label.textContent = config.label", script)
+        label = re.search(r"\.hero-object-label\s*\{([^}]+)", css)[1]
+        self.assertIn("display: block", label)
+        self.assertNotRegex(label, r"opacity:\s*0|visibility:\s*hidden")
+        for behavior in ("sessionStorage.getItem", "sessionStorage.setItem", "catch",
+                         "prefers-reduced-motion", "pointerdown", "pointermove", "pointerup",
+                         "pointercancel", "lostpointercapture", "setPointerCapture", "Math.hypot(dx, dy) >= 6"):
+            self.assertIn(behavior, script)
+
+    def test_hero_rgba_assets(self):
+        names = {"film_camera", "laptop", "pen", "envelope", "croissant", "matcha",
+                 "record", "succulent", "lemon", "tea_cup", "headphones", "book_stack"}
+        folder = ROOT / "assets/images/hero"
+        self.assertEqual({path.name for path in folder.iterdir()}, {name + ".png" for name in names})
+        for name in names:
+            data = (folder / (name + ".png")).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", name)
+            self.assertEqual(struct.unpack(">I", data[8:12])[0], 13, name)
+            self.assertEqual(data[12:16], b"IHDR", name)
+            width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", data[16:29])
+            self.assertTrue(width > 0 and height > 0, name)
+            self.assertEqual((depth, color, compression, filtering, interlace), (8, 6, 0, 0, 0), name)
+            offset, pixels, chunks = 8, bytearray(), []
+            while offset < len(data):
+                length = struct.unpack(">I", data[offset:offset+4])[0]
+                kind, payload = data[offset+4:offset+8], data[offset+8:offset+8+length]
+                crc = data[offset+8+length:offset+12+length]
+                self.assertEqual(crc, struct.pack(">I", zlib.crc32(kind + payload)), name)
+                chunks.append(kind)
+                if kind == b"IDAT":
+                    pixels.extend(payload)
+                offset += length + 12
+            self.assertEqual(offset, len(data), name)
+            self.assertEqual(chunks[-1], b"IEND", name)
+            decoded = zlib.decompress(pixels)
+            stride = width * 4 + 1
+            self.assertEqual(len(decoded), stride * height, name)
+            self.assertTrue(all(decoded[row * stride] <= 4 for row in range(height)), name)
+
+    def test_no_private_source_references(self):
+        for path in source_files():
+            if path.suffix not in {".html", ".css", ".js"}:
+                continue
+            text = html.unescape(unquote(path.read_text(encoding="utf-8"))).replace("\\", "/").lower()
+            self.assertNotIn("tools/source/", text, str(path.relative_to(ROOT)))
 
     def test_hero_name(self):
         home = (ROOT / "index.html").read_text(encoding="utf-8")
         heading = re.search(r'<h1 id="hero-title"[^>]*>(.*?)</h1>', home)[1]
-        self.assertEqual(plain_text(heading), "Vanessa")
+        self.assertEqual(plain_text(heading), "VANESSA")
+        self.assertIn('id="hero-title" aria-label="Vanessa"', home)
+        spans = [attrs for tag, attrs in Document(heading).elements if tag == "span"]
+        self.assertEqual(len(spans), 7)
+        self.assertTrue(all(attrs.get("aria-hidden") == "true" for attrs in spans))
         self.assertNotIn("hero-name-mask", home)
         decorative = [a for t, a in Document(heading).elements if t == "svg"]
         self.assertEqual(decorative, [])
@@ -626,6 +687,13 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
     def test_no_pictographic_characters(self):
         errors = [f"{p.relative_to(ROOT)}: {error}" for p in source_files()
                   for error in pictograph_errors(p.read_text(encoding="utf-8"))]
+        # Also reject literal emoji in tracked prose and development sources.
+        tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
+        for name in tracked:
+            path = ROOT / name
+            if path.is_file() and path.suffix in {".md", ".py", ".txt", ".xml"}:
+                raw = "".join(c for c in path.read_text(encoding="utf-8") if ord(c) > 127)
+                errors.extend(f"{name}: {error}" for error in pictograph_errors(raw))
         self.assertEqual(errors, [], "\n" + "\n".join(errors))
 
     def test_palette_only(self):
@@ -1092,7 +1160,7 @@ print('Decoded all pixels; orientation, metadata stripping, edited entries, addi
                 self.assertTrue(any(t == "html" and a.get("lang") == "en" for t, a in doc.elements))
                 self.assertTrue(any(t == "a" and a.get("class") == "skip-link" for t, a in doc.elements))
                 nav = re.search(r'<nav class="site-nav".*?</nav>', text, re.S)[0]
-                self.assertEqual([plain_text(a).replace("\xa0", " ").removesuffix(" ↗").strip() for a in re.findall(r"<a[^>]*>(.*?)</a>", nav)], ["Home", "Experience", "Projects", "Gallery", "Contact"])
+                self.assertEqual([plain_text(a).replace("\xa0", " ").removesuffix(" " + chr(0x2197)).strip() for a in re.findall(r"<a[^>]*>(.*?)</a>", nav)], ["Home", "Experience", "Projects", "Gallery", "Contact"])
                 nav_links = [attrs["href"].split("/")[-1] for tag, attrs in Document(nav).elements if tag == "a"]
                 self.assertEqual(nav_links, ["index.html", "experience.html", "projects.html", "gallery.html", "contact.html"])
                 for tag, attrs in doc.elements:
