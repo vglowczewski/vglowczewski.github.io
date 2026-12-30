@@ -1,26 +1,23 @@
 (() => {
   const objects = [
-    { file: "laptop.png", alt: "Laptop, links to Projects", href: "projects.html", label: "Projects", left: 6, top: 14, width: 230, rotate: -4 },
-    { file: "film_camera.png", alt: "Film camera, links to Gallery", href: "gallery.html", label: "Gallery", left: 78, top: 12, width: 170, rotate: 5 },
-    { file: "pen.png", alt: "Pen, links to Experience", href: "experience.html", label: "Experience", left: 70, top: 80, width: 210, rotate: -12 },
-    { file: "envelope.png", alt: "Envelope, links to Contact", href: "contact.html", label: "Contact", left: 12, top: 70, width: 170, rotate: 7 },
-    { file: "croissant.png", alt: "", href: null, label: null, left: 30, top: 6, width: 170, rotate: -6 },
-    { file: "record.png", alt: "", href: null, label: null, left: 61, top: 8, width: 130, rotate: 8 },
-    { file: "matcha.png", alt: "", href: null, label: null, left: 93, top: 30, width: 70, rotate: 4 },
-    { file: "headphones.png", alt: "", href: null, label: null, left: 80, top: 48, width: 135, rotate: -6 },
-    { file: "succulent.png", alt: "", href: null, label: null, left: 2, top: 42, width: 110, rotate: -3 },
-    { file: "book_stack.png", alt: "", href: null, label: null, left: 17, top: 46, width: 140, rotate: -2 },
-    { file: "lemon.png", alt: "", href: null, label: null, left: 30, top: 80, width: 95, rotate: 12 },
-    { file: "tea_cup.png", alt: "", href: null, label: null, left: 46, top: 74, width: 130, rotate: -5 },
+    { file: "laptop.png", alt: "Laptop, links to Projects", href: "projects.html", label: "Projects", left: 5, top: 12, width: 235, rotate: -4 },
+    { file: "film_camera.png", alt: "Film camera, links to Gallery", href: "gallery.html", label: "Gallery", left: 74, top: 11, width: 200, rotate: 5 },
+    { file: "pen.png", alt: "Pen, links to Experience", href: "experience.html", label: "Experience", left: 67, top: 77, width: 250, rotate: -9 },
+    { file: "envelope.png", alt: "Envelope, links to Contact", href: "contact.html", label: "Contact", left: 17, top: 72, width: 190, rotate: 7 },
+    { file: "croissant.png", alt: "", href: null, label: null, left: 34, top: 7, width: 150, rotate: -6 },
+    { file: "lemon.png", alt: "", href: null, label: null, left: 57, top: 8, width: 95, rotate: 12 },
+    { file: "iced_coffee.png", alt: "", href: null, label: null, left: 88, top: 38, width: 95, rotate: 4 },
+    { file: "avocado_toast.png", alt: "", href: null, label: null, left: 4, top: 44, width: 150, rotate: -8 },
+    { file: "tea_cup.png", alt: "", href: null, label: null, left: 47, top: 75, width: 145, rotate: -5 },
   ];
   // Mobile left values anchor object centers. Desktop coordinates stay unchanged.
   const mobileObjects = {
-    "laptop.png": { left: 25, top: 3, width: 140, rotate: -4 },
-    "film_camera.png": { left: 75, top: 4, width: 100, rotate: 5 },
-    "pen.png": { left: 25, top: 84, width: 140, rotate: -12 },
-    "envelope.png": { left: 75, top: 82, width: 100, rotate: 7 },
-    "croissant.png": { left: 50, top: 23, width: 85, rotate: -6 },
-    "matcha.png": { left: 50, top: 64, width: 37, rotate: 4 },
+    "laptop.png": { left: 25, top: 3, width: 235, rotate: -4 },
+    "film_camera.png": { left: 75, top: 4, width: 200, rotate: 5 },
+    "pen.png": { left: 25, top: 84, width: 250, rotate: -9 },
+    "envelope.png": { left: 80, top: 82, width: 190, rotate: 7 },
+    "croissant.png": { left: 50, top: 23, width: 150, rotate: -6 },
+    "iced_coffee.png": { left: 45, top: 61, width: 95, rotate: 4 },
   };
   const hero = document.querySelector(".hero");
   const copy = hero?.querySelector(".hero-copy");
@@ -78,6 +75,7 @@
 
   function layout() {
     const area = hero.getBoundingClientRect(), text = copy.getBoundingClientRect();
+    const widthScale = Math.max(0.6, Math.min(1, window.innerWidth / 1440));
     const compact = area.width < 1200 || area.height < 600;
     let visibleIndex = 0;
     items.forEach((item, index) => {
@@ -90,8 +88,8 @@
       const ratio = image.naturalHeight / image.naturalWidth;
       const rotatedWidth = Math.cos(angle) + ratio * Math.sin(angle);
       const rotatedHeight = Math.sin(angle) + ratio * Math.cos(angle);
-      const labelHeight = label ? label.getBoundingClientRect().height + 8 : 0;
-      let width = Math.min(placement.width, image.naturalWidth);
+      const labelHeight = label ? label.getBoundingClientRect().height + 20 : 0;
+      let width = Math.min(placement.width * widthScale, image.naturalWidth);
       let left = placement.left / 100 * area.width, top = placement.top / 100 * area.height;
       if (mobile.matches) {
         const croissantTop = mobileObjects["croissant.png"].top / 100 * area.height;

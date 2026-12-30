@@ -11,7 +11,7 @@ LAYOUT = r"""
   const saved = sessionStorage.getItem('hero-intro-seen');
   sessionStorage.setItem('hero-intro-seen','1');
   try {
-  for (const [width, height] of [[1280,720], [1440,900], [1024,768], [768,1024], [700,900], [699,600], [390,844], [375,667], [320,568], [1280,600]]) {
+  for (const [width, height] of [[1280,720], [1440,900], [1920,1080], [1024,768], [768,1024], [700,900], [699,600], [390,844], [360,600], [360,900], [375,667], [320,568], [1280,600]]) {
     const frame = document.createElement('iframe');
     frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none`;
     const loaded = new Promise((resolve, reject) => {
@@ -39,14 +39,20 @@ LAYOUT = r"""
       check(Math.abs(copy.left + copy.width/2 - area.width/2) < 1, 'text not horizontally centered');
       check(Math.abs(copy.top + copy.height/2 - area.top - area.height*.46) < 1, 'text not vertically centered');
       const nodes = [...d.querySelectorAll('.hero-object:not([hidden])')], parts = [];
-      check(nodes.length === (noJS ? 0 : width < 700 ? 6 : 12), 'incorrect visible object count');
+      check(nodes.length === (noJS ? 0 : width < 700 ? 6 : 9), 'incorrect visible object count');
+      const desktop = {
+        'laptop.png':[5,12,235,-4], 'film_camera.png':[74,11,200,5],
+        'pen.png':[67,77,250,-9], 'envelope.png':[17,72,190,7],
+        'croissant.png':[34,7,150,-6], 'lemon.png':[57,8,95,12],
+        'iced_coffee.png':[88,38,95,4], 'avocado_toast.png':[4,44,150,-8],
+        'tea_cup.png':[47,75,145,-5],
+      };
+      const scale=Math.max(.6,Math.min(1,w.innerWidth/1440));
       if (!noJS) {
         check(d.querySelectorAll('.hero-object-link:not([hidden])').length === 4, 'four links not visible');
         if (width < 700) {
           const names = nodes.map(node => node.dataset.heroFile).sort().join(',');
-          check(names === ['laptop.png','film_camera.png','pen.png','envelope.png','croissant.png','matcha.png'].sort().join(','), 'incorrect mobile objects');
-          const largest=Math.max(...nodes.map(node => parseFloat(w.getComputedStyle(node).width)));
-          check(largest>=138&&largest<=140.1, 'largest mobile object is not about 140px');
+          check(names === ['laptop.png','film_camera.png','pen.png','envelope.png','croissant.png','iced_coffee.png'].sort().join(','), 'incorrect mobile objects');
         }
       }
       check(hero.getAnimations({subtree:true}).length === 0, 'hero animation');
@@ -56,10 +62,22 @@ LAYOUT = r"""
         const rectangles = [image.getBoundingClientRect()];
         check(image.complete && image.naturalWidth > 0 && !node.hidden, 'image missing or hidden');
         check(image.clientWidth <= image.naturalWidth, 'image upscaled');
+        const config=desktop[node.dataset.heroFile],actualWidth=parseFloat(w.getComputedStyle(node).width);
+        check(actualWidth<=Math.min(config[2]*scale,image.naturalWidth)+.1,'responsive width cap');
+        if(width>=1200&&area.height>=600) {
+          check(Math.abs(actualWidth-Math.min(config[2]*scale,image.naturalWidth))<.1,'desktop width scaling');
+          check(Math.abs(node.offsetLeft-config[0]/100*area.width)<1,'desktop left position');
+          check(Math.abs(node.offsetTop-config[1]/100*area.height)<1,'desktop top position');
+          check(parseFloat(node.style.getPropertyValue('--hero-rotate'))===config[3],'desktop rotation');
+        }
         if (label) {
           rectangles.push(label.getBoundingClientRect());
           check(w.getComputedStyle(node).transform === 'none', 'link/label rotated');
-          check(label.getBoundingClientRect().top >= rectangles[0].bottom-1, 'label overlaps rotated image');
+          check(label.getBoundingClientRect().top >= rectangles[0].bottom+15.9, 'label gap below 16px');
+          check(Math.abs(label.getBoundingClientRect().left+label.getBoundingClientRect().width/2-
+            rectangles[0].left-rectangles[0].width/2)<.5,'label not centered');
+          const matrix=new w.DOMMatrixReadOnly(w.getComputedStyle(label).transform);
+          check(Math.abs(matrix.b)<.0001&&Math.abs(matrix.c)<.0001,'label not horizontal');
         } else {
           check(node.alt === '' && node.getAttribute('aria-hidden') === 'true' &&
             w.getComputedStyle(node).pointerEvents === 'none', 'decoration is interactive');
@@ -73,7 +91,7 @@ LAYOUT = r"""
       });
       for (let i=0;i<parts.length;i++) {
         for (let j=i+1;j<parts.length;j++) {
-          check(!parts[i].rectangles.some(a => parts[j].rectangles.some(b => overlaps(a,b,width < 700 ? .5 : 3))),
+          check(!parts[i].rectangles.some(a => parts[j].rectangles.some(b => overlaps(a,b,width < 700 ? .1 : 3))),
             `${parts[i].file}/${parts[j].file}: objects overlap`);
         }
       }

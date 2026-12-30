@@ -201,7 +201,6 @@ class SiteChecks(unittest.TestCase):
         hero = re.search(r'<section class="hero".*?</section>', home, re.S)[0]
         self.assertNotRegex(hero, r"hero-art|hero-bottom|hero-cutout|hero-drag-help|saturn|moon|orbit")
         self.assertIn('src="js/hero-objects.js" defer', home)
-        self.assertIn('<p class="hero-hint">click an object to explore</p>', home)
         css = (ROOT / "css/styles.css").read_text(encoding="utf-8")
         self.assertNotIn(".hero h1::after", css)
         self.assertNotRegex(css, r"desk-toss|coffee-steam|hero-name-rise|--drag-[xy]")
@@ -210,7 +209,19 @@ class SiteChecks(unittest.TestCase):
         block = re.sub(r"\b(\w+):", r'"\1":', block)
         objects = json.loads(re.sub(r",(\s*[\]}])", r"\1", block))
         linked = [item for item in objects if item["href"] is not None]
-        self.assertEqual(len(objects), 12)
+        expected = [
+            ("laptop.png", 5, 12, 235, -4),
+            ("film_camera.png", 74, 11, 200, 5),
+            ("pen.png", 67, 77, 250, -9),
+            ("envelope.png", 17, 72, 190, 7),
+            ("croissant.png", 34, 7, 150, -6),
+            ("lemon.png", 57, 8, 95, 12),
+            ("iced_coffee.png", 88, 38, 95, 4),
+            ("avocado_toast.png", 4, 44, 150, -8),
+            ("tea_cup.png", 47, 75, 145, -5),
+        ]
+        self.assertEqual([(o["file"], o["left"], o["top"], o["width"], o["rotate"])
+                          for o in objects], expected)
         self.assertEqual(len(linked), 4)
         self.assertCountEqual([item["href"] for item in linked],
                               ["gallery.html", "experience.html", "projects.html", "contact.html"])
@@ -228,9 +239,19 @@ class SiteChecks(unittest.TestCase):
                          "pointercancel", "lostpointercapture", "setPointerCapture", "Math.hypot(dx, dy) >= 6"):
             self.assertIn(behavior, script)
 
+        self.assertIn("Math.max(0.6, Math.min(1, window.innerWidth / 1440))", script)
+        self.assertIn("Math.min(placement.width * widthScale, image.naturalWidth)", script)
+        self.assertNotRegex(script, r'["`][^"\n`]*\dvh')
+        self.assertIn("margin-top: 20px", label)
+        self.assertIn("aria-hidden", script)
+        self.assertRegex(css, r"\.hero-object-decoration\s*\{[^}]*pointer-events:\s*none")
+        for item in objects:
+            if item["href"] is None:
+                self.assertEqual((item["alt"], item["label"]), ("", None))
+
     def test_hero_rgba_assets(self):
-        names = {"film_camera", "laptop", "pen", "envelope", "croissant", "matcha",
-                 "record", "succulent", "lemon", "tea_cup", "headphones", "book_stack"}
+        names = {"laptop", "film_camera", "pen", "envelope", "croissant",
+                 "iced_coffee", "avocado_toast", "lemon", "tea_cup"}
         folder = ROOT / "assets/images/hero"
         self.assertEqual({path.name for path in folder.iterdir()}, {name + ".png" for name in names})
         for name in names:
@@ -253,10 +274,58 @@ class SiteChecks(unittest.TestCase):
                 offset += length + 12
             self.assertEqual(offset, len(data), name)
             self.assertEqual(chunks[-1], b"IEND", name)
+            self.assertEqual(set(chunks), {b"IHDR", b"IDAT", b"IEND"}, name)
             decoded = zlib.decompress(pixels)
             stride = width * 4 + 1
             self.assertEqual(len(decoded), stride * height, name)
             self.assertTrue(all(decoded[row * stride] <= 4 for row in range(height)), name)
+
+    def test_no_retired_hero_references(self):
+        forbidden = "mat" + "cha"
+        for path in repository_text_files():
+            self.assertNotIn(forbidden, path.read_text(encoding="utf-8").lower(),
+                             str(path.relative_to(ROOT)))
+
+    def test_hero_asset_pipeline(self):
+        interpreter = ROOT / "tools/.venv/Scripts/python.exe"
+        code = r"""
+import importlib.util,sys,tempfile
+from pathlib import Path
+from PIL import Image,ImageDraw,PngImagePlugin
+repo=Path(sys.argv[1])
+spec=importlib.util.spec_from_file_location('prepare',repo/'tools/make_hero_assets.py')
+prepare=importlib.util.module_from_spec(spec);spec.loader.exec_module(prepare)
+expected={'laptop.png','film_camera.png','pen.png','envelope.png','croissant.png',
+          'iced_coffee.png','avocado_toast.png','lemon.png','tea_cup.png'}
+assert set(prepare.FILES)==expected and len(prepare.FILES)==9
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder);source=root/'tools/source/objects-new';source.mkdir(parents=True)
+    for name in prepare.FILES:
+        image=Image.new('RGBA',(24,18),(0,0,0,0))
+        ImageDraw.Draw(image).rectangle((4,3,14,12),fill=(11,101,201,200))
+        metadata=PngImagePlugin.PngInfo();metadata.add_text('fixture','remove metadata')
+        image.save(source/name,pnginfo=metadata,icc_profile=b'fixture profile')
+    originals={p.name:p.read_bytes() for p in source.iterdir()}
+    prepare.build(root);target=root/'assets/images/hero'
+    assert {p.name for p in target.iterdir()}==expected
+    for path in target.iterdir():
+        with Image.open(path) as image:
+            assert image.mode=='RGBA' and image.size==(11,10)
+            assert image.getchannel('A').getbbox()==(0,0,11,10) and not image.info
+            assert image.getpixel((0,0))==(11,101,201,200)
+    assert {p.name:p.read_bytes() for p in source.iterdir()}==originals
+    outputs={p.name:p.read_bytes() for p in target.iterdir()}
+    prepare.build(root)
+    assert {p.name:p.read_bytes() for p in target.iterdir()}==outputs
+    (source/'tea_cup.png').write_bytes(b'invalid image fixture')
+    try:prepare.build(root)
+    except OSError:pass
+    else:raise AssertionError('Invalid input must fail before replacing output')
+    assert {p.name:p.read_bytes() for p in target.iterdir()}==outputs
+"""
+        result = subprocess.run([str(interpreter), "-c", code, str(ROOT)],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_no_private_source_references(self):
         for path in source_files():
